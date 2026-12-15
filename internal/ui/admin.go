@@ -32,6 +32,7 @@ func AdminHTML() string {
     button, input, select, textarea { box-sizing: border-box; min-width: 0; max-width: 100%; }
     .topbar > input { width: min(560px, 100%); }
     :focus-visible { outline: 2px solid #8cc7ff; outline-offset: 2px; }
+    input, select, textarea, [tabindex="-1"] { scroll-margin-block: 12px; }
     label { color: #c5d0db; }
     .field { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; max-width: 100%; flex: 1 1 200px; }
     .field > input, .field > select { width: 100%; }
@@ -139,9 +140,9 @@ func AdminHTML() string {
             <label class="field">Sort order<select id="resource-order"><option value="asc">asc</option><option value="desc">desc</option></select></label>
           </div>
           <div class="workspace">
-            <aside><div id="resource-list" class="card-list">No resources loaded.</div></aside>
+            <aside><div id="resource-list" class="card-list" role="region" aria-label="Resources">No resources loaded.</div></aside>
             <div>
-              <div id="resource-detail" class="table-wrap">Select a resource to inspect domains, rules, compatibility, and actions.</div>
+              <div id="resource-detail" class="table-wrap" role="region" aria-label="Resource details">Select a resource to inspect domains, rules, compatibility, and actions.</div>
               <h3>Add or import resource</h3>
               <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
               <p class="muted">Up to 20 .json files, 1 MiB each. Uploads remain pending review; each resource must be validated and explicitly saved.</p>
@@ -150,7 +151,7 @@ func AdminHTML() string {
               <p class="muted">Paste one resource JSON object. Validation shows the normalized JSON and changes before you publish.</p>
               <textarea id="editor" spellcheck="false" aria-label="Resource JSON editor"></textarea>
               <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
-              <div id="resource-preview" class="resource-card" aria-live="polite">Validate and preview JSON before saving.</div>
+              <div id="resource-preview" class="resource-card" role="region" aria-label="Resource validation and preview" aria-live="polite">Validate and preview JSON before saving.</div>
               <div class="toolbar">
                 <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
                 <button id="save-resource" disabled>Save Resource</button>
@@ -243,7 +244,7 @@ func AdminHTML() string {
             <button id="revoke-api-key" class="danger">Revoke Selected Key</button>
             <button id="delete-api-key" class="danger">Delete Selected Key</button>
           </div>
-          <div id="api-key-table" class="table-wrap">No API keys loaded.</div>
+          <div id="api-key-table" class="table-wrap" role="region" aria-label="API keys">No API keys loaded.</div>
           <h3>API key JSON</h3>
           <textarea id="api-key-editor" spellcheck="false" aria-label="API key JSON editor"></textarea>
         </section>
@@ -268,7 +269,7 @@ func AdminHTML() string {
             <button id="revoke-user-sessions" class="danger" data-user-write hidden disabled>Revoke Sessions</button>
           </div>
           <div class="workspace">
-            <aside><div id="user-list" class="list">No users loaded.</div></aside>
+            <aside><div id="user-list" class="list" role="region" aria-label="Users">No users loaded.</div></aside>
             <div>
               <textarea id="user-editor" spellcheck="false" aria-label="User JSON editor"></textarea>
               <input id="user-password" type="password" placeholder="New user password" aria-label="New user password">
@@ -289,7 +290,7 @@ func AdminHTML() string {
             <button id="delete-saml-provider" class="danger">Delete SAML Provider</button>
             <button id="open-saml-metadata">Open SP Metadata</button>
           </div>
-          <div id="saml-provider-list" class="list">No SAML providers loaded.</div>
+          <div id="saml-provider-list" class="list" role="region" aria-label="SAML providers">No SAML providers loaded.</div>
           <h3>SAML provider JSON</h3>
           <textarea id="saml-editor" spellcheck="false" aria-label="SAML provider JSON editor"></textarea>
         </section>
@@ -302,7 +303,7 @@ func AdminHTML() string {
             <button id="settings-openapi">OpenAPI spec</button>
           </div>
           <p class="muted">Runtime configuration is controlled by environment variables. Secrets are not displayed here.</p>
-          <div id="system-info" class="table-wrap">System information not loaded.</div>
+          <div id="system-info" class="table-wrap" role="region" aria-label="System information">System information not loaded.</div>
 
           <h3>Access-log patron keys</h3>
           <p class="muted">Access logs never record patron user or session IDs. Each patron appears as a pseudonymous key; this setting decides how long a key stays the same. Longer periods make repeated or automated use easier to spot; shorter ones link less activity together. Changes apply to new log lines only. Re-identifying a key requires the separate <code>logs:reidentify</code> scope and is audited.</p>
@@ -328,11 +329,11 @@ func AdminHTML() string {
             <input id="pseudonym-reason" type="text" minlength="10" maxlength="500" placeholder="Required, recorded in the audit log">
             <button id="save-pseudonym-policy" type="submit">Save key rotation</button>
           </form>
-          <div id="pseudonym-policy-history" class="table-wrap">Key rotation not loaded.</div>
+          <div id="pseudonym-policy-history" class="table-wrap" role="region" aria-label="Key rotation history">Key rotation not loaded.</div>
         </section>
 
-        <h3 class="output-title">Output</h3>
-        <pre id="output">Ready.</pre>
+        <h3 id="output-title" class="output-title">Output</h3>
+        <pre id="output" tabindex="-1" role="region" aria-labelledby="output-title" aria-live="polite">Ready.</pre>
       </div>
     </div>
     <footer><small><a href="/about">Source &amp; license</a></small></footer>
@@ -589,8 +590,8 @@ func AdminHTML() string {
           // Merely selecting/uploading a file never writes a resource.
           invalidateResourcePreview();
           editor.value = text;
+          focusArea(document.querySelector('#resource-preview'));
           await previewResource();
-          document.querySelector('#resource-preview').scrollIntoView({ block: 'nearest' });
         });
         row.appendChild(review);
       }
@@ -657,10 +658,33 @@ func AdminHTML() string {
 
     const show = value => output.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
+    function focusArea(element) {
+      if (!element || !element.isConnected) return;
+      const section = element.closest('.section');
+      if (section) switchSection(section.id.slice('section-'.length));
+      if (element.closest('#resource-advanced')) setResourceMode('advanced');
+      if (!element.matches('input, select, textarea, button, a[href], [tabindex]')) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
+    }
+
+    async function runOutputAction(action) {
+      show('Loading…');
+      focusArea(output);
+      // Move focus only when the action starts, never when a late response arrives.
+      try { await action(); } catch (err) { show(err); }
+    }
+
+    function removeBuilderRow(row, addButtonID) {
+      const adjacent = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      focusArea(adjacent ? adjacent.querySelector('input') : document.getElementById(addButtonID));
+    }
+
     function addDomainRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
-      row.innerHTML = '<input class="domain-host" placeholder="host">' +
+      row.innerHTML = '<input class="domain-host" placeholder="host" aria-label="Host">' +
         '<select class="domain-behavior"><option>proxy</option><option>cookie_domain</option><option>redirect_only</option><option>block</option><option>external_allow</option></select>' +
         '<label><input type="checkbox" class="domain-subdomains"> include subdomains</label>' +
         '<select class="domain-role"><option>content</option><option>asset</option><option>api</option><option>auth</option><option>redirect</option><option>cookie</option><option>unknown</option></select>' +
@@ -673,8 +697,9 @@ func AdminHTML() string {
       row.querySelector('.domain-role').value = value.role || 'content';
       row.querySelector('.domain-rewrite-js').checked = !!value.rewrite_javascript;
       row.querySelector('.domain-notes').value = value.notes || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-domain'));
       builderDomains.appendChild(row);
+      return row;
     }
 
     function addHeaderRuleRow(value = {}) {
@@ -687,8 +712,9 @@ func AdminHTML() string {
       row.querySelector('.header-name').value = value.name || '';
       row.querySelector('.header-action').value = value.action || 'remove';
       row.querySelector('.header-phase').value = value.phase || 'request';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-header-rule'));
       builderHeaders.appendChild(row);
+      return row;
     }
 
     function addAnonymousRuleRow(value = {}) {
@@ -703,8 +729,9 @@ func AdminHTML() string {
       row.querySelector('.anon-behavior').value = value.behavior || 'allow_public_proxy';
       row.querySelector('.anon-methods').value = (value.methods || ['GET', 'HEAD']).join(', ');
       row.querySelector('.anon-notes').value = value.notes || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-anonymous-rule'));
       builderAnonymousRules.appendChild(row);
+      return row;
     }
 
     function addRewriteRuleRow(value = {}) {
@@ -717,8 +744,9 @@ func AdminHTML() string {
       row.querySelector('.rewrite-types').value = (value.content_types || ['text/html']).join(', ');
       row.querySelector('.rewrite-find').value = value.find || '';
       row.querySelector('.rewrite-replace').value = value.replace || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-rewrite-rule'));
       builderRewriteRules.appendChild(row);
+      return row;
     }
 
     function switchSection(name) {
@@ -729,7 +757,7 @@ func AdminHTML() string {
     }
 
     for (const button of document.querySelectorAll('.nav-button')) {
-      button.addEventListener('click', () => switchSection(button.dataset.section));
+      button.addEventListener('click', () => focusArea(document.querySelector('#section-' + button.dataset.section + ' h2')));
     }
 
     function adminHeaders(extra = {}, needsAuth = true) {
@@ -976,11 +1004,11 @@ func AdminHTML() string {
       resourceDetail.appendChild(table);
       resourceDetail.appendChild(actions);
       actions.querySelector('#detail-open').addEventListener('click', () => { const entry = firstEntryURL(resource); if (entry) window.open(proxyURL(entry), '_blank', 'noopener'); });
-      actions.querySelector('#detail-test').addEventListener('click', async () => { const entry = firstEntryURL(resource); if (entry) { document.querySelector('#url').value = entry; await testRule(); } });
+      actions.querySelector('#detail-test').addEventListener('click', () => testFirstEntryURL(resource));
       actions.querySelector('#detail-validate').addEventListener('click', async () => validateResource(resource));
-      actions.querySelector('#detail-load-builder').addEventListener('click', () => { loadBuilder(resource); show('Resource loaded into builder.'); });
-      actions.querySelector('#detail-edit-json').addEventListener('click', () => setEditor(resource));
-      actions.querySelector('#detail-export').addEventListener('click', () => downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource));
+      actions.querySelector('#detail-load-builder').addEventListener('click', () => { loadBuilder(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
+      actions.querySelector('#detail-edit-json').addEventListener('click', () => { setEditor(resource); focusArea(editor); });
+      actions.querySelector('#detail-export').addEventListener('click', () => { downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource); focusArea(output); });
     }
 
     function buildResourceConfig() {
@@ -1129,26 +1157,26 @@ func AdminHTML() string {
         actions.className = 'resource-actions';
         const select = document.createElement('button');
         select.textContent = 'View';
-        select.addEventListener('click', () => setEditor(resource));
+        select.addEventListener('click', () => { setEditor(resource); focusArea(resourceDetail); });
         const edit = document.createElement('button');
         edit.textContent = 'Edit JSON';
-        edit.addEventListener('click', () => setEditor(resource));
+        edit.addEventListener('click', () => { setEditor(resource); focusArea(editor); });
         const builder = document.createElement('button');
         builder.textContent = 'Load into Builder';
         builder.className = 'resource-advanced-only';
-        builder.addEventListener('click', () => { setEditor(resource); loadBuilder(resource); show('Resource loaded into builder.'); });
+        builder.addEventListener('click', () => { setEditor(resource); loadBuilder(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
         const validate = document.createElement('button');
         validate.textContent = 'Validate';
         validate.addEventListener('click', () => validateResource(resource));
         const test = document.createElement('button');
         test.textContent = 'Test';
-        test.addEventListener('click', async () => { setEditor(resource); const entry = firstEntryURL(resource); if (entry) document.querySelector('#url').value = entry; await testRule(); });
+        test.addEventListener('click', () => { setEditor(resource); testFirstEntryURL(resource); });
         const open = document.createElement('button');
         open.textContent = 'Open';
         open.addEventListener('click', () => { const entry = firstEntryURL(resource); if (entry) window.open(proxyURL(entry), '_blank', 'noopener'); });
         const exportButton = document.createElement('button');
         exportButton.textContent = 'Export JSON';
-        exportButton.addEventListener('click', () => downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource));
+        exportButton.addEventListener('click', () => { downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource); focusArea(output); });
         const del = document.createElement('button');
         del.textContent = 'Delete';
         del.className = 'danger';
@@ -1198,7 +1226,7 @@ func AdminHTML() string {
         const select = document.createElement('button');
         select.className = 'api-key-row' + (key.id === selectedAPIKeyId ? ' active' : '');
         select.textContent = key.id === selectedAPIKeyId ? 'Selected' : 'Select';
-        select.addEventListener('click', () => selectAPIKey(key));
+        select.addEventListener('click', () => { selectAPIKey(key); focusArea(apiKeyEditor); });
         selectCell.appendChild(select);
         row.appendChild(selectCell);
         for (const column of columns) {
@@ -1244,7 +1272,7 @@ func AdminHTML() string {
         const button = document.createElement('button');
         button.className = 'user-row' + (user.id === selectedUserId ? ' active' : '');
         button.textContent = user.username + ' - ' + user.status + ' - ' + (user.roles || []).join(', ');
-        button.addEventListener('click', () => selectUser(user));
+        button.addEventListener('click', () => { selectUser(user); focusArea(userEditor); });
         userList.appendChild(button);
       }
     }
@@ -1334,7 +1362,7 @@ func AdminHTML() string {
         const button = document.createElement('button');
         button.className = 'resource-item' + (provider.id === selectedSAMLProviderId ? ' active' : '');
         button.textContent = provider.id + ' - ' + provider.name + ' (' + provider.status + ')';
-        button.addEventListener('click', () => setSAMLEditor(provider));
+        button.addEventListener('click', () => { setSAMLEditor(provider); focusArea(samlEditor); });
         samlProviderList.appendChild(button);
       }
     }
@@ -1377,8 +1405,8 @@ func AdminHTML() string {
 
     async function validateResource(resource) {
       setEditor(resource);
+      focusArea(document.querySelector('#resource-preview'));
       await previewResource();
-      document.querySelector('#resource-preview').scrollIntoView({ block: 'nearest' });
     }
 
     function downloadJSON(filename, value) {
@@ -1390,6 +1418,15 @@ func AdminHTML() string {
       link.click();
       URL.revokeObjectURL(link.href);
       show(json);
+    }
+
+    function testFirstEntryURL(resource) {
+      return runOutputAction(async () => {
+        const entry = firstEntryURL(resource);
+        if (!entry) { show({ error: 'This resource has no entry URL to test.' }); return; }
+        document.querySelector('#url').value = entry;
+        await testRule();
+      });
     }
 
     async function testRule() {
@@ -1468,7 +1505,7 @@ func AdminHTML() string {
     document.querySelector('#dash-revisions').addEventListener('click', async () => { switchSection('config'); try { await loadConfigRevisions(); } catch (err) { show(err); } });
     document.querySelector('#dash-access-logs').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadAccessLogs(); } catch (err) { show(err); } });
     document.querySelector('#dash-proxy-diagnostics').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadProxyDiagnostics(); } catch (err) { show(err); } });
-    document.querySelector('#dash-missed-rewrites').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#dash-missed-rewrites').addEventListener('click', () => { switchSection('diagnostics'); runOutputAction(loadMissedRewrites); });
     document.querySelector('#dash-api-keys').addEventListener('click', async () => { switchSection('api-keys'); try { await loadAPIKeys(); } catch (err) { show(err); } });
     document.querySelector('#dash-users').addEventListener('click', async () => { switchSection('users'); try { await loadUsers(); } catch (err) { show(err); } });
 
@@ -1496,10 +1533,10 @@ func AdminHTML() string {
         await loadResources();
       } catch (err) { show(err); }
     });
-    document.querySelector('#add-domain').addEventListener('click', () => addDomainRow());
-    document.querySelector('#add-anonymous-rule').addEventListener('click', () => addAnonymousRuleRow());
-    document.querySelector('#add-header-rule').addEventListener('click', () => addHeaderRuleRow());
-    document.querySelector('#add-rewrite-rule').addEventListener('click', () => addRewriteRuleRow());
+    document.querySelector('#add-domain').addEventListener('click', () => focusArea(addDomainRow().querySelector('.domain-host')));
+    document.querySelector('#add-anonymous-rule').addEventListener('click', () => focusArea(addAnonymousRuleRow().querySelector('input')));
+    document.querySelector('#add-header-rule').addEventListener('click', () => focusArea(addHeaderRuleRow().querySelector('input')));
+    document.querySelector('#add-rewrite-rule').addEventListener('click', () => focusArea(addRewriteRuleRow().querySelector('input')));
     document.querySelector('#generate-json').addEventListener('click', () => {
       const resource = buildResourceConfig();
       setEditor(resource);
@@ -1508,6 +1545,7 @@ func AdminHTML() string {
     document.querySelector('#validate-json').addEventListener('click', async () => {
       const resource = parseJSONEditor(editor, 'resource');
       if (resource) await validateResource(resource);
+      else focusArea(output);
     });
     document.querySelector('#save-builder-resource').addEventListener('click', async () => {
       await validateResource(buildResourceConfig());
@@ -1518,27 +1556,24 @@ func AdminHTML() string {
     });
     document.querySelector('#load-existing-builder').addEventListener('click', () => {
       const resource = parseJSONEditor(editor, 'resource');
-      if (!resource) return;
+      if (!resource) { focusArea(output); return; }
       loadBuilder(resource);
       show('Resource loaded into builder.');
+      focusArea(document.querySelector('#builder-id'));
     });
 
     document.querySelector('#validate').addEventListener('click', async () => { try { show(await api('/api/v1/config/validate', { method: 'POST' })); } catch (err) { show(err); } });
     document.querySelector('#import').addEventListener('click', async () => { try { show(await api('/api/v1/config/import', { method: 'POST' })); } catch (err) { show(err); } });
     document.querySelector('#revisions').addEventListener('click', async () => { try { await loadConfigRevisions(); } catch (err) { show(err); } });
 
-    document.querySelector('#test').addEventListener('click', async () => {
-      try { await testRule(); } catch (err) { show(err); }
-    });
+    document.querySelector('#test').addEventListener('click', () => runOutputAction(testRule));
     document.querySelector('#open-proxy').addEventListener('click', () => {
       const target = document.querySelector('#url').value.trim();
       if (!target) { show({ error: 'target URL is required' }); return; }
       try { window.open(proxyURL(target), '_blank', 'noopener'); } catch (err) { show({ error: 'target URL is invalid', detail: err.message }); }
     });
-    document.querySelector('#fetch-proxy').addEventListener('click', async () => {
-      try { await fetchThroughProxy(); } catch (err) { show(err); }
-    });
-    document.querySelector('#resource-missed-rewrites').addEventListener('click', async () => { try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#fetch-proxy').addEventListener('click', () => runOutputAction(fetchThroughProxy));
+    document.querySelector('#resource-missed-rewrites').addEventListener('click', () => runOutputAction(loadMissedRewrites));
     document.querySelector('#export-filtered-json').addEventListener('click', () => downloadJSON('resources-export.json', filteredResources()));
     for (const control of [resourceSearch, resourceStatusFilter, resourceBehaviorFilter, resourceComplexityFilter, resourceTagFilter, resourceSort, resourceOrder]) {
       control.addEventListener('input', renderResources);
@@ -1547,7 +1582,7 @@ func AdminHTML() string {
 
     document.querySelector('#access-logs').addEventListener('click', async () => { try { await loadAccessLogs(); } catch (err) { show(err); } });
     document.querySelector('#proxy-diagnostics').addEventListener('click', async () => { try { await loadProxyDiagnostics(); } catch (err) { show(err); } });
-    document.querySelector('#missed-rewrites').addEventListener('click', async () => { try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#missed-rewrites').addEventListener('click', () => runOutputAction(loadMissedRewrites));
 
     document.querySelector('#load-api-keys').addEventListener('click', async () => { try { await loadAPIKeys(); } catch (err) { show(err); } });
     document.querySelector('#new-api-key').addEventListener('click', () => {
@@ -1725,6 +1760,7 @@ func AdminHTML() string {
         payload.count = Number(document.querySelector('#pseudonym-count').value);
       }
       if (!confirm('Change access-log key rotation to: ' + describePseudonymPolicy(payload) + '?')) return;
+      focusArea(output);
       try {
         show(await api('/api/v1/settings/log-pseudonymization', { method: 'PUT', body: JSON.stringify(payload) }));
         document.querySelector('#pseudonym-reason').value = '';
@@ -1758,6 +1794,34 @@ func AdminHTML() string {
       try { show(await api('/api/v1/auth/saml/providers/' + encodeURIComponent(id), { method: 'DELETE' })); await loadSAMLProviders(false); } catch (err) { show(err); }
     });
     document.querySelector('#open-saml-metadata').addEventListener('click', () => window.open('/auth/saml/metadata', '_blank', 'noopener'));
+
+    // Keep destinations explicit. These listeners run after the action starts,
+    // so selecting an option moves focus once; later data refreshes do not.
+    const actionFocusTargets = {
+      '#output': ['dash-health', 'dash-revisions', 'dash-access-logs', 'dash-proxy-diagnostics',
+        'delete-resource', 'export-json', 'export-filtered-json', 'validate', 'import', 'revisions',
+        'access-logs', 'proxy-diagnostics', 'create-api-key', 'rotate-api-key', 'revoke-api-key',
+        'delete-api-key', 'create-user', 'update-user', 'set-user-password', 'disable-user',
+        'enable-user', 'lock-user', 'unlock-user', 'revoke-user-sessions', 'delete-user',
+        'restore-user', 'settings-health', 'save-saml-provider', 'delete-saml-provider'],
+      '#resource-list': ['dash-resources', 'load'],
+      '#resource-preview': ['validate-resource-editor', 'preview-resource', 'save-resource'],
+      '#editor': ['resource-mode-basic', 'generate-json'],
+      '#builder-id': ['resource-mode-advanced'],
+      '#api-key-table': ['dash-api-keys', 'load-api-keys'],
+      '#api-key-editor': ['new-api-key'],
+      '#user-list': ['dash-users', 'load-users'],
+      '#user-editor': ['new-user'],
+      '#saml-provider-list': ['load-saml-providers'],
+      '#saml-editor': ['new-saml-provider'],
+      '#system-info': ['settings-system'],
+      '#pseudonym-policy-history': ['load-pseudonym-policy']
+    };
+    for (const [selector, ids] of Object.entries(actionFocusTargets)) {
+      for (const id of ids) {
+        document.getElementById(id).addEventListener('click', () => focusArea(document.querySelector(selector)));
+      }
+    }
 
     try { setResourceMode(localStorage.getItem('odo.resources.mode'), false); } catch (_) { setResourceMode('basic', false); }
 
