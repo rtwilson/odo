@@ -1,8 +1,8 @@
 # Odo — Coding Agent Instructions
 
 ## Personal preference check-in
-- Current working preferences confirmed unchanged: 2026-10-23.
-- Next check-in due: 2026-11-23 (America/New_York).
+- Current working preferences confirmed unchanged: 2026-12-15.
+- Next check-in due: 2027-01-15 (America/New_York).
 
 ## Project purpose
 Odo is an open-source, API-first library access middleware/proxy.

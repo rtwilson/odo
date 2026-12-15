@@ -172,9 +172,9 @@ func AdminHTML() string {
           <p class="muted">Advanced mode exposes the structured resource model directly. Use Basic mode for everyday JSON editing.</p>
           <p class="muted">Start with a title, entry URL, and main domain. Generate and validate JSON before saving. Add additional domains only when testing or diagnostics show they are needed. See docs/resource-how-to.md for the resource how-to guide.</p>
           <div class="toolbar">
-            <label class="field">Resource ID<input id="builder-id" placeholder="jstor"></label>
-            <label class="field">Title<input id="builder-title" placeholder="JSTOR"></label>
-            <label class="field">Entry URL<input id="builder-entry-url" placeholder="https://www.jstor.org/"></label>
+            <label class="field">Resource ID<input id="builder-id" placeholder="example-resource"></label>
+            <label class="field">Title<input id="builder-title" placeholder="Example Resource"></label>
+            <label class="field">Entry URL<input id="builder-entry-url" placeholder="https://www.example.com/"></label>
           </div>
           <div class="toolbar">
             <label><input type="checkbox" class="builder-method" value="GET" checked> GET</label>
