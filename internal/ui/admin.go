@@ -29,9 +29,12 @@ func AdminHTML() string {
     .nav-button.active { background: #2c704f; border-color: #3f946a; }
     button.danger { background: #6b2f35; border-color: #9b3f49; }
     button.danger:hover { background: #7d3840; }
-    input { min-width: min(560px, 100%); }
+    button, input, select, textarea { box-sizing: border-box; min-width: 0; max-width: 100%; }
+    .topbar > input { width: min(560px, 100%); }
+    :focus-visible { outline: 2px solid #8cc7ff; outline-offset: 2px; }
     label { color: #c5d0db; }
-    .field { display: inline-grid; gap: 4px; }
+    .field { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; max-width: 100%; flex: 1 1 200px; }
+    .field > input, .field > select { width: 100%; }
     textarea { width: 100%; min-height: 340px; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.45; resize: vertical; }
     pre, .list, .table-wrap { overflow: auto; background: #181d22; border: 1px solid #2b3138; border-radius: 8px; padding: 12px; line-height: 1.45; }
     .card-list { display: grid; gap: 12px; }
@@ -58,8 +61,6 @@ func AdminHTML() string {
     footer { margin-top: 2rem; }
     #section-resources .workspace { grid-template-columns: minmax(0, 1fr); }
     #resource-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
-    #section-resources .field { min-width: 0; max-width: 100%; flex: 1 1 200px; }
-    #section-resources input, #section-resources select { min-width: 0; max-width: 100%; box-sizing: border-box; }
     #resource-preview, #resource-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     #resource-preview ul { padding-left: 20px; }
     .validation-error { color: #ffb4b4; }
@@ -67,7 +68,7 @@ func AdminHTML() string {
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .resource-mode-button[aria-pressed="false"] { background: #1d242a; border-color: #303943; }
     #section-resources[data-resource-mode="basic"] .resource-advanced-only { display: none; }
-    @media (max-width: 860px) { .layout, .workspace { grid-template-columns: 1fr; } nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 860px) { .layout, .workspace { grid-template-columns: minmax(0, 1fr); } nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>

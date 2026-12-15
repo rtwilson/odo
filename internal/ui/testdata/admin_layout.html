@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Admin field layout regression</title>
+<pre id="results">Waiting for layout checks</pre>
+<script>
+const widths = [320, 375, 600, 860, 861, 1024, 1440];
+const failures = [];
+let remaining = widths.length;
+for (const width of widths) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'border:0;width:' + width + 'px;height:1000px';
+  frame.onload = () => {
+    try {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      const check = (condition, message) => {
+        if (!condition) failures.push(width + 'px: ' + message);
+      };
+      doc.querySelector('.section.active').classList.remove('active');
+      doc.querySelector('#section-resources').classList.add('active');
+      doc.querySelector('#resource-advanced').hidden = false;
+      doc.querySelector('#section-resources').dataset.resourceMode = 'advanced';
+      const ids = ['api-key', 'url', 'builder-id', 'builder-title', 'builder-entry-url'];
+      for (const fontSize of ['16px', '24px']) {
+        doc.documentElement.style.fontSize = fontSize;
+        check(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
+          'page overflows horizontally at font size ' + fontSize);
+        for (const id of ids) {
+          const input = doc.getElementById(id);
+          input.value = 'https://www.example.com/' + 'long-resource-value/'.repeat(20);
+          input.focus();
+          input.scrollIntoView({block: 'center'});
+          const rect = input.getBoundingClientRect();
+          const parent = input.parentElement.getBoundingClientRect();
+          const style = win.getComputedStyle(input);
+          const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          check(rect.width > 0 && rect.height > 0, id + ' is hidden');
+          check(rect.left >= parent.left - 0.5 && rect.right <= parent.right + 0.5,
+            id + ' exceeds its container');
+          check(doc.activeElement === input && input.matches(':focus-visible') &&
+            style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+            id + ' has no visible focus outline');
+          check(rect.left - ring >= 0 && rect.right + ring <= doc.documentElement.clientWidth &&
+            rect.top - ring >= 0 && rect.bottom + ring <= doc.documentElement.clientHeight,
+            id + ' focus outline exceeds viewport');
+          const item = input.closest('.field') || input;
+          for (const sibling of item.parentElement.children) {
+            if (sibling === item) continue;
+            const other = sibling.getBoundingClientRect();
+            if (!other.width || !other.height) continue;
+            const overlaps = rect.left - ring < other.right && rect.right + ring > other.left &&
+              rect.top - ring < other.bottom && rect.bottom + ring > other.top;
+            check(!overlaps, id + ' focus outline overlaps another control');
+          }
+          for (let ancestor = input.parentElement; ancestor !== doc.body; ancestor = ancestor.parentElement) {
+            const css = win.getComputedStyle(ancestor);
+            const bounds = ancestor.getBoundingClientRect();
+            if (css.overflowX !== 'visible') {
+              check(rect.left - ring >= bounds.left && rect.right + ring <= bounds.right,
+                id + ' focus outline is clipped horizontally');
+            }
+            if (css.overflowY !== 'visible') {
+              check(rect.top - ring >= bounds.top && rect.bottom + ring <= bounds.bottom,
+                id + ' focus outline is clipped vertically');
+            }
+          }
+        }
+        const button = doc.getElementById('test');
+        button.focus();
+        check(doc.activeElement === button && button.getBoundingClientRect().width > 0,
+          'Test Rule button cannot receive focus');
+      }
+    } catch (error) {
+      failures.push(width + 'px: ' + error.message);
+    }
+    if (--remaining === 0) document.getElementById('results').textContent = failures.length ? failures.join('\n') : 'PASS';
+  };
+  frame.src = '/admin';
+  document.body.appendChild(frame);
+}
+</script>
+</html>
