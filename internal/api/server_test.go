@@ -378,6 +378,7 @@ func TestAdminContainsResourceEditorControls(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
+		`<a href="/resources">Browse Resources</a>`,
 		`User view`,
 		`Deleted users`,
 		`Delete User`,
@@ -468,6 +469,18 @@ func TestAdminPageRequiresAdminLikeSession(t *testing.T) {
 	server.Routes().ServeHTTP(resourceRec, resourceReq)
 	if resourceRec.Code != http.StatusOK || !strings.Contains(resourceRec.Body.String(), "odo admin") {
 		t.Fatalf("expected resource_admin admin UI, got %d body %s", resourceRec.Code, resourceRec.Body.String())
+	}
+	if !strings.Contains(resourceRec.Body.String(), `<a href="/resources">Browse Resources</a>`) {
+		t.Fatal("expected admin link to the existing patron Resources page")
+	}
+
+	// The same admin session can follow the link to the existing catalog.
+	catalogReq := httptest.NewRequest(http.MethodGet, "/resources", nil)
+	catalogReq.AddCookie(resourceCookie)
+	catalogRec := httptest.NewRecorder()
+	server.Routes().ServeHTTP(catalogRec, catalogReq)
+	if catalogRec.Code != http.StatusOK || !strings.Contains(catalogRec.Body.String(), "<h1>Resources</h1>") {
+		t.Fatalf("expected patron Resources page for admin session, got %d", catalogRec.Code)
 	}
 
 	superCookie := loginTestUser(t, server, "super", "correct horse battery", "/admin")

@@ -97,6 +97,8 @@ Odo serves its own favicon at `/favicon.ico` for its login, admin, resources, an
 
 Open `http://127.0.0.1:8080/admin`. The admin UI is organized into sections for Dashboard, Resources, Config, Diagnostics / Logs, API Keys, Users, Auth / SAML, and Settings / System.
 
+The **Browse Resources** link in the admin header opens the existing patron-facing `/resources` catalog using your signed-in session. Use the **Resources** admin section to manage resource configuration.
+
 The built-in admin UI is intentionally minimal: plain, readable, and focused on common sysadmin and library-staff tasks. All key operations use the documented `/api/v1` JSON endpoints, so sites can build their own custom UI, scripts, or automation against the same API instead of customizing the bundled page.
 
 Sign in at `/login` with a local admin/staff account. The global Admin API Key field accepts a bootstrap or stored API key as an optional override for protected actions. The key is kept only in the page runtime and is not stored in browser storage. Resources can still be created, edited, and deleted using a raw JSON editor.

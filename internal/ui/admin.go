@@ -76,7 +76,7 @@ func AdminHTML() string {
   <main>
     <header>
       <h1>odo admin</h1>
-      <span class="muted"><a href="/openapi.yaml">OpenAPI spec</a></span>
+      <span class="muted"><a href="/resources">Browse Resources</a> · <a href="/openapi.yaml">OpenAPI spec</a></span>
     </header>
 
     <section class="topbar" aria-label="Global admin controls">
