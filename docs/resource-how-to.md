@@ -48,9 +48,34 @@ Successful persistence clears the imported JSON and builder draft. The uploaded 
 
 The UI uses the existing resource validation, read, create, and update APIs. Existing scopes, browser-session CSRF checks, server validation, and create/update audit events apply. Resource create, update, and validation requests have a 1 MiB body limit, including for API clients. The preview confirmation is a UI safeguard; automation can still call the validated write APIs directly.
 
-## Resource repositories — planned
+## Resource sources and update checks
 
-The UI contains a placeholder only; it does not fetch repository URLs. A future workflow should use approved HTTPS sources, SSRF-safe outbound checks, and bounded file counts and sizes. Candidates must remain pending until server validation, preview, and explicit publication per resource. Private repository credentials and execution of repository code are outside this workflow.
+Under **Config → Resource sources**, select **Load Sources**, then **Add Source** for each location. Give each source a unique name. **Save Sources** persists settings in `APP_CONFIG_DIR/resource-sources.json`; editing locations requires the `admin` scope. You can also provision this JSON array directly:
+
+```json
+[
+  {"name": "Local collection", "location": "/etc/odo/resources"},
+  {"name": "One resource", "location": "/mnt/library/news.json"},
+  {"name": "Remote collection", "location": "https://example.org/resources.json"}
+]
+```
+
+Local paths refer to the Odo server or container, so mount host directories into the container first. Directories include immediate `.json` files, without recursion. Individual files and HTTPS URLs can contain a resource object or an array. HTTPS sources must serve JSON directly; HTML directory indexes and Git repository pages are not scanned. Requests use Odo's validated-IP HTTP client, normal certificate verification, no credentials or cookie jar, and no redirects.
+
+**Check for Updates** reads the saved sources, validates every entry, reports duplicate IDs across all sources, and compares normalized resources with live configuration. Any read/validation error blocks staging the entire check. New or changed resources become an immutable `resource-sources` config revision with status `staged`. Unchanged resources are omitted, missing source entries never delete live resources, and repeating an identical check reuses a matching recent stage. A staged revision records the checked content; review does not fetch it again.
+
+Select **Review Staged Changes** to load that snapshot into Raw JSON and use the existing preview/confirmation/save flow. You can recover an earlier stage using **Load Config Revisions** and its revision ID. The stage is a historical snapshot, not an automatic publication queue. Publication still uses the existing per-resource APIs and may partially succeed if a later request fails.
+
+Limits: 20 sources, 100 files per check, 100 directory entries per directory, 1 MiB per input file, 1 MiB combined staged JSON, and a two-minute check timeout. Local symlinks and non-regular files are rejected. No private repository credentials or automatic polling are configured in this first increment.
+
+The API exposes the same steps for automation:
+
+- `GET /api/v1/config/resource-sources` — read settings (`config:read`).
+- `PUT /api/v1/config/resource-sources` with `{"sources":[...]}` — replace settings (`admin`, request limit 128 KiB).
+- `POST /api/v1/config/resource-sources/check` — validate/stage (`config:write`); inspect `valid`, `results`, `changed`, `unchanged`, and optional `revision_id`.
+- `GET /api/v1/config/revisions/{id}` — read the staged `config_json` (`config:read`).
+
+Authenticated browser writes require CSRF as usual. A check never invokes the legacy `/config/import` endpoint. That endpoint continues to import `APP_CONFIG_DIR/resources/*.json` with its existing behavior. Periodic checks and a dedicated CI/CD apply command are the next increment; nothing applies source changes automatically.
 
 ## Quick add with the builder
 

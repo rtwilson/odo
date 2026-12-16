@@ -203,7 +203,7 @@ func AdminHTML() string {
               <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
               <p class="muted">Up to 20 .json files, 1 MiB each. Each file may contain a resource object or an array. All entries must pass review before saving; failed input is retained.</p>
               <div id="resource-file-queue" class="card-list" aria-live="polite"></div>
-              <details><summary>Resource repositories — planned</summary><p>Future workflow: choose an approved HTTPS source, fetch a bounded set of JSON files with SSRF protection, review and validate each candidate, preview changes, then explicitly publish. No remote fetching or credential storage is available here.</p></details>
+              <details><summary>Resource sources</summary><p>Configure multiple local paths or HTTPS JSON URLs under Config → Resource sources. Check for updates, then review staged changes here before publishing.</p></details>
             </div>
           </div>
           <h3>Proxy Test</h3>
@@ -225,6 +225,20 @@ func AdminHTML() string {
             <button id="validate">Validate Config</button>
             <button id="import">Import Config</button>
             <button id="revisions">Load Config Revisions</button>
+          </div>
+          <h3>Resource sources</h3>
+          <p class="muted">Configure server-local JSON files or directories, or public HTTPS URLs serving a resource object or array. Checks validate and stage changes for review; they do not publish or delete live resources.</p>
+          <div id="resource-sources" class="list" role="region" aria-label="Resource sources" tabindex="-1"></div>
+          <div class="toolbar">
+            <button id="load-resource-sources">Load Sources</button>
+            <button id="add-resource-source" disabled>Add Source</button>
+            <button id="save-resource-sources" disabled>Save Sources</button>
+            <button id="check-resource-sources">Check for Updates</button>
+          </div>
+          <p class="muted">Save source changes before checking. Editing locations requires an administrator. Local paths are inside the Odo server or container. Directories include immediate .json files only.</p>
+          <div class="toolbar">
+            <label class="field">Staged revision ID<input id="source-revision-id" type="number" min="1"></label>
+            <button id="review-source-revision">Review Staged Changes</button>
           </div>
         </section>
 
@@ -876,6 +890,8 @@ func AdminHTML() string {
     }
 
     function applyPermissions() {
+      document.querySelector('#add-resource-source').disabled = !resourceSourcesLoaded || !hasScope('admin');
+      document.querySelector('#save-resource-sources').disabled = !resourceSourcesLoaded || !hasScope('admin');
       for (const button of document.querySelectorAll('.nav-button[data-scopes]')) {
         button.hidden = !hasAnyScope(button.dataset.scopes);
       }
@@ -1596,6 +1612,61 @@ func AdminHTML() string {
       resourceTestOutput.textContent = JSON.stringify(enriched, null, 2);
       show({ ...result, body: enriched });
     }
+
+    let resourceSourcesLoaded = false;
+    function addResourceSource(source = {}) {
+      const row = document.createElement('div');
+      row.className = 'toolbar';
+      row.innerHTML = '<label class="field">Name<input class="source-name" placeholder="Library resources"></label><label class="field">Location<input class="source-location" placeholder="/etc/odo/resources or https://example.org/resources.json"></label><button type="button">Remove Source</button>';
+      row.querySelector('.source-name').value = source.name || '';
+      row.querySelector('.source-location').value = source.location || '';
+      row.querySelector('button').addEventListener('click', () => {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        focusArea(next ? next.querySelector('input') : document.querySelector('#add-resource-source'));
+      });
+      document.querySelector('#resource-sources').appendChild(row);
+      return row;
+    }
+
+    document.querySelector('#add-resource-source').addEventListener('click', () => focusArea(addResourceSource().querySelector('input')));
+    document.querySelector('#load-resource-sources').addEventListener('click', async () => {
+      const panel = document.querySelector('#resource-sources');
+      focusArea(panel);
+      try {
+        const data = unwrap(await api('/api/v1/config/resource-sources'));
+        panel.textContent = '';
+        for (const source of data.sources) addResourceSource(source);
+        resourceSourcesLoaded = true;
+        applyPermissions();
+      } catch (err) { show(err); }
+    });
+    document.querySelector('#save-resource-sources').addEventListener('click', () => runOutputAction(async () => {
+      const sources = Array.from(document.querySelector('#resource-sources').children).map(row => ({
+        name: row.querySelector('.source-name').value.trim(), location: row.querySelector('.source-location').value.trim()
+      }));
+      show(await api('/api/v1/config/resource-sources', { method: 'PUT', body: JSON.stringify({ sources }) }));
+    }));
+    document.querySelector('#check-resource-sources').addEventListener('click', () => runOutputAction(async () => {
+      const data = unwrap(await api('/api/v1/config/resource-sources/check', { method: 'POST' }));
+      document.querySelector('#source-revision-id').value = data.revision_id || '';
+      show(data);
+    }));
+    document.querySelector('#review-source-revision').addEventListener('click', async () => {
+      const id = document.querySelector('#source-revision-id').value;
+      if (!/^[1-9][0-9]*$/.test(id)) { show({ error: 'Choose a staged revision ID from a check or Config Revisions.' }); focusArea(output); return; }
+      const draft = editor.value, version = resourcePreviewVersion;
+      setResourceMode('basic');
+      focusArea(editor);
+      try {
+        const revision = unwrap(await api('/api/v1/config/revisions/' + id));
+        if (editor.value !== draft || resourcePreviewVersion !== version) return;
+        if (revision.source !== 'resource-sources' || revision.status !== 'staged') throw { error: 'Choose a staged resource source revision.' };
+        resourceImportSource = null;
+        editor.value = revision.config_json;
+        await previewResource();
+      } catch (err) { show(err); }
+    });
 
     async function loadConfigRevisions() {
       show(await api('/api/v1/config/revisions'));

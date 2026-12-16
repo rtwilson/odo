@@ -406,6 +406,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResourceValidationResponse"
+  /api/v1/config/resource-sources:
+    get:
+      summary: List configured local and HTTPS resource sources (config:read)
+      operationId: getResourceSources
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Saved source settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceSourceSettings"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      summary: Replace source settings (admin scope and session CSRF required)
+      operationId: setResourceSources
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceSourceSettings"
+      responses:
+        "200":
+          description: Settings persisted; no resources imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceSourceSettings"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/config/resource-sources/check:
+    post:
+      summary: Validate all sources and stage changes without publishing (config:write)
+      operationId: checkResourceSources
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Check results; any invalid entry or duplicate ID blocks staging
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceSourceCheck"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/v1/config/validate:
     post:
       summary: Validate dropped resource config files without writing to SQLite
@@ -1720,6 +1778,63 @@ components:
             type: string
         normalized:
           $ref: "#/components/schemas/ResourceConfig"
+    ResourceSourceSettings:
+      type: object
+      required: [sources]
+      additionalProperties: false
+      properties:
+        sources:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, location]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              location:
+                type: string
+                minLength: 1
+                maxLength: 4096
+                description: Absolute server-local file/directory path or public HTTPS JSON URL on port 443. No redirects, URL credentials or symlinks.
+    ResourceSourceCheck:
+      type: object
+      required: [valid, checked_at, results, changed, unchanged]
+      properties:
+        valid:
+          type: boolean
+        checked_at:
+          type: string
+          format: date-time
+        changed:
+          type: integer
+        unchanged:
+          type: integer
+        revision_id:
+          type: integer
+          description: Immutable staged snapshot available through GET /api/v1/config/revisions/{id}; omitted for invalid or unchanged input.
+        results:
+          type: array
+          items:
+            type: object
+            required: [source, errors]
+            properties:
+              source:
+                type: string
+              file:
+                type: string
+              entry:
+                type: integer
+                description: One-based entry position within the file.
+              resource_id:
+                type: string
+              errors:
+                type: array
+                items:
+                  type: string
     ConfigValidationResponse:
       type: object
       required: [valid, config_dir, results]
