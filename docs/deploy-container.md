@@ -69,6 +69,8 @@ Preferred server paths:
 
 `APP_DB_PATH` is still supported for compatibility, but server deployments should put the database on persistent storage.
 
+For optional resource update checks, set `APP_RESOURCE_CHECK_INTERVAL=15m` in the environment file and recreate the container. This checks saved sources at startup and periodically, staging changes without publishing. The default is `0` (disabled); allowed intervals are `1m` through `24h`. Keep `resource-sources.json` under the persistent config directory and mount any additional local source paths into the container. Use one running instance per database/config directory. See [resource source checks and CI/CD](resource-how-to.md#automatic-checks-and-cicd) for status, review, and explicit apply commands.
+
 ## Run with systemd and Quadlet
 
 A Podman Quadlet starting point is included at `deploy/podman/odo.container`.

@@ -66,16 +66,35 @@ Local paths refer to the Odo server or container, so mount host directories into
 
 Select **Review Staged Changes** to load that snapshot into Raw JSON and use the existing preview/confirmation/save flow. You can recover an earlier stage using **Load Config Revisions** and its revision ID. The stage is a historical snapshot, not an automatic publication queue. Publication still uses the existing per-resource APIs and may partially succeed if a later request fails.
 
-Limits: 20 sources, 100 files per check, 100 directory entries per directory, 1 MiB per input file, 1 MiB combined staged JSON, and a two-minute check timeout. Local symlinks and non-regular files are rejected. No private repository credentials or automatic polling are configured in this first increment.
+Limits: 20 sources, 100 files per check, 100 directory entries per directory, 1 MiB per input file, 1 MiB combined staged JSON, and a two-minute check timeout. Local symlinks and non-regular files are rejected. Private repository credentials are not supported.
 
 The API exposes the same steps for automation:
 
 - `GET /api/v1/config/resource-sources` — read settings (`config:read`).
 - `PUT /api/v1/config/resource-sources` with `{"sources":[...]}` — replace settings (`admin`, request limit 128 KiB).
+- `GET /api/v1/config/resource-sources/status` — current polling settings and latest manual/automatic check (`config:read`).
 - `POST /api/v1/config/resource-sources/check` — validate/stage (`config:write`); inspect `valid`, `results`, `changed`, `unchanged`, and optional `revision_id`.
 - `GET /api/v1/config/revisions/{id}` — read the staged `config_json` (`config:read`).
 
-Authenticated browser writes require CSRF as usual. A check never invokes the legacy `/config/import` endpoint. That endpoint continues to import `APP_CONFIG_DIR/resources/*.json` with its existing behavior. Periodic checks and a dedicated CI/CD apply command are the next increment; nothing applies source changes automatically.
+Authenticated browser writes require CSRF as usual. A check never invokes the legacy `/config/import` endpoint. That endpoint continues to import `APP_CONFIG_DIR/resources/*.json` with its existing behavior. Nothing applies source changes automatically.
+
+### Automatic checks and CI/CD
+
+Set `APP_RESOURCE_CHECK_INTERVAL=15m` on the Odo server and restart it to check once at startup, then wait 15 minutes after each attempt. The default `0` disables polling; accepted nonzero durations range from `1m` through `24h`. Checks use the same validation, HTTPS safety protections and staging logic as manual checks. A busy manual check or settings update skips that automatic attempt. Failures retry at the next interval. **Load Check Status** shows whether polling is enabled, whether a check is running, and the latest result with its staged revision ID. Status resets on restart; saved revisions remain available. Run one Odo instance per config directory/database; this timer is not a distributed scheduler.
+
+The Odo binary also provides API client commands. Configure `ODO_URL` (default `http://127.0.0.1:8080`) and supply `ODO_API_KEY` through your CI secret environment. HTTPS is required except for local loopback HTTP. Redirects are rejected. Commands do not open the database or read the server's local source files themselves.
+
+```sh
+export ODO_URL=https://access.example.edu
+# Supply ODO_API_KEY from your CI secret store.
+odo sources check > source-check.json
+# Review source-check.json and its staged revision before explicitly applying:
+odo sources apply --revision 42
+```
+
+`check` needs `config:write`. `apply` needs `config:read`, `resources:read`, and `resources:write`; an `admin` key also works. The `--url` flag overrides `ODO_URL`. Both commands write JSON results to stdout. Exit status is `0` for success (including no changes), `1` for invalid source content or failed API operations, and `2` for incorrect arguments/settings. An unchanged check has no revision to apply.
+
+`apply` accepts only an explicitly selected staged `resource-sources` revision. It revalidates all entries and rejects duplicates before any save, inspects all current target resources, skips identical definitions, and uses the existing create/update APIs. It does not reread source locations. Results list confirmed `applied` IDs, `unchanged` IDs and `errors`. Writes are sequential, not a single transaction: a later failure can leave earlier resources saved. Retrying the same revision skips already-matching resources. An unconfirmed request may have reached the server; inspect or retry before assuming it failed to save. Concurrent admin changes are not locked out; applying an older snapshot can overwrite newer live definitions. Revisions remain historical `staged` snapshots after application, and subsequent checks compare sources with live resources. No command deletes resources.
 
 ## Quick add with the builder
 

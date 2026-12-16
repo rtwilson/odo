@@ -42,6 +42,11 @@ func TestChromiumResourceSourceReview(t *testing.T) {
 	if len(live) != 0 {
 		t.Fatal("check auto-published source")
 	}
+	c.evaluate(`document.querySelector('#source-revision-id').value='';document.querySelector('#resource-source-status').click();true`)
+	c.waitFor(`document.querySelector('#source-revision-id').value!=='' && document.querySelector('#output').textContent.includes('"trigger": "manual"')`)
+	if !c.evaluate(`document.activeElement===document.querySelector('#output')`) {
+		t.Fatal("status did not focus Output")
+	}
 	c.evaluate(`document.querySelector('#review-source-revision').click();true`)
 	c.waitFor(`resourcePreview!==null && document.querySelector('#resource-preview').textContent.includes('import-demo')`)
 	if !c.evaluate(`document.activeElement===editor && !document.querySelector('#resource-raw').hidden`) {

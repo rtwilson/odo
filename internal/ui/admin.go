@@ -234,8 +234,10 @@ func AdminHTML() string {
             <button id="add-resource-source" disabled>Add Source</button>
             <button id="save-resource-sources" disabled>Save Sources</button>
             <button id="check-resource-sources">Check for Updates</button>
+            <button id="resource-source-status">Load Check Status</button>
           </div>
           <p class="muted">Save source changes before checking. Editing locations requires an administrator. Local paths are inside the Odo server or container. Directories include immediate .json files only.</p>
+          <p class="muted">Automatic checks are disabled by default. Set APP_RESOURCE_CHECK_INTERVAL on the server to enable staging checks (for example, 15m). Load Check Status to see the latest result and staged revision.</p>
           <div class="toolbar">
             <label class="field">Staged revision ID<input id="source-revision-id" type="number" min="1"></label>
             <button id="review-source-revision">Review Staged Changes</button>
@@ -1650,6 +1652,11 @@ func AdminHTML() string {
     document.querySelector('#check-resource-sources').addEventListener('click', () => runOutputAction(async () => {
       const data = unwrap(await api('/api/v1/config/resource-sources/check', { method: 'POST' }));
       document.querySelector('#source-revision-id').value = data.revision_id || '';
+      show(data);
+    }));
+    document.querySelector('#resource-source-status').addEventListener('click', () => runOutputAction(async () => {
+      const data = unwrap(await api('/api/v1/config/resource-sources/status'));
+      document.querySelector('#source-revision-id').value = data.last_check?.revision_id || '';
       show(data);
     }));
     document.querySelector('#review-source-revision').addEventListener('click', async () => {

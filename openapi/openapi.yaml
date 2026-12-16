@@ -464,6 +464,23 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/v1/config/resource-sources/status:
+    get:
+      summary: Read polling settings and latest source check (config:read)
+      operationId: getResourceSourceStatus
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: In-memory status resets on restart; staged revisions persist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceCheckStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/v1/config/validate:
     post:
       summary: Validate dropped resource config files without writing to SQLite
@@ -1800,6 +1817,29 @@ components:
                 minLength: 1
                 maxLength: 4096
                 description: Absolute server-local file/directory path or public HTTPS JSON URL on port 443. No redirects, URL credentials or symlinks.
+    ResourceCheckStatus:
+      type: object
+      required: [enabled, interval, running]
+      properties:
+        enabled:
+          type: boolean
+        interval:
+          type: string
+          description: Configured Go duration; 0s means polling is disabled.
+        running:
+          type: boolean
+        last_attempt_at:
+          type: string
+          format: date-time
+          description: Completion time of the latest attempt.
+        trigger:
+          type: string
+          enum: [manual, automatic]
+        last_check:
+          $ref: "#/components/schemas/ResourceSourceCheck"
+        last_error:
+          type: string
+          description: Safe operational error; validation errors appear in last_check.results.
     ResourceSourceCheck:
       type: object
       required: [valid, checked_at, results, changed, unchanged]

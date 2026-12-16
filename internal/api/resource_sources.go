@@ -74,28 +74,43 @@ func (s *Server) setResourceSources(w http.ResponseWriter, r *http.Request) {
 func (s *Server) checkResourceSources(w http.ResponseWriter, r *http.Request) {
 	s.resourceSourcesMu.Lock()
 	defer s.resourceSourcesMu.Unlock()
-	sources, err := config.LoadResourceSources(s.configDir)
+	response, err := s.checkResourceSourcesLocked(r.Context(), "manual")
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	writeJSON(w, http.StatusOK, response)
+}
+
+// The caller serializes source settings and checks using resourceSourcesMu.
+func (s *Server) checkResourceSourcesLocked(ctx context.Context, trigger string) (response resourceSourceCheck, err error) {
+	s.sourceCheckStatusMu.Lock()
+	s.sourceCheckStatus.Running = true
+	s.sourceCheckStatusMu.Unlock()
+	defer func() { s.recordSourceCheck(response, err, trigger) }()
+	var cancel context.CancelFunc
+	sources, err := config.LoadResourceSources(s.configDir)
+	if err != nil {
+		return resourceSourceCheck{}, err
+	}
+	ctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	candidates, results := config.ReadResourceSources(ctx, sources, s.httpClient)
-	response := resourceSourceCheck{Valid: true, CheckedAt: time.Now().UTC().Format(time.RFC3339), Results: results}
+	response = resourceSourceCheck{Valid: true, CheckedAt: time.Now().UTC().Format(time.RFC3339), Results: results}
 	for _, result := range results {
 		if len(result.Errors) > 0 {
 			response.Valid = false
 		}
 	}
 	if !response.Valid {
-		writeJSON(w, 200, response)
-		return
+		return response, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return resourceSourceCheck{}, err
 	}
 	current, err := s.store.ListResources()
 	if err != nil {
-		s.internalError(w, r, err)
-		return
+		return resourceSourceCheck{}, err
 	}
 	active := map[string][]byte{}
 	for _, resource := range current {
@@ -117,14 +132,12 @@ func (s *Server) checkResourceSources(w http.ResponseWriter, r *http.Request) {
 		if len(data) > config.SourceJSONLimit {
 			response.Valid = false
 			response.Results = append(response.Results, config.SourceResult{Errors: []string{"combined staged changes exceed the 1 MiB import limit; check smaller source groups"}})
-			writeJSON(w, 200, response)
-			return
+			return response, nil
 		}
 		// Reuse an identical pending snapshot rather than creating a revision per check.
 		revisions, err := s.store.ListConfigRevisions(25)
 		if err != nil {
-			s.internalError(w, r, err)
-			return
+			return resourceSourceCheck{}, err
 		}
 		for _, revision := range revisions {
 			if revision.Source != "resource-sources" || revision.Status != "staged" {
@@ -132,8 +145,7 @@ func (s *Server) checkResourceSources(w http.ResponseWriter, r *http.Request) {
 			}
 			detail, _, err := s.store.GetConfigRevision(revision.ID)
 			if err != nil {
-				s.internalError(w, r, err)
-				return
+				return resourceSourceCheck{}, err
 			}
 			if detail.ConfigJSON == string(data) {
 				response.RevisionID = revision.ID
@@ -143,10 +155,9 @@ func (s *Server) checkResourceSources(w http.ResponseWriter, r *http.Request) {
 		if response.RevisionID == 0 {
 			response.RevisionID, err = s.store.CreateConfigRevision("resource-sources", "staged", fmt.Sprintf("changed=%d unchanged=%d", response.Changed, response.Unchanged), data)
 			if err != nil {
-				s.internalError(w, r, err)
-				return
+				return resourceSourceCheck{}, err
 			}
 		}
 	}
-	writeJSON(w, 200, response)
+	return response, nil
 }

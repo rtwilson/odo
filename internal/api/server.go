@@ -15,21 +15,23 @@ import (
 )
 
 type Server struct {
-	resourceSourcesMu sync.Mutex
-	store             *db.Store
-	configDir         string
-	adminKey          string
-	logger            *slog.Logger
-	accessLog         *accesslog.Logger
-	ipLookup          proxy.IPLookupFunc
-	httpClient        *http.Client
-	sessions          *proxy.SessionStore
-	proxyDebug        bool
-	proxyDiag         *proxy.DiagnosticsStore
-	missedDiag        *proxy.MissedRewriteStore
-	proxyH            http.Handler
-	startedAt         time.Time
-	bootSecret        string
+	resourceSourcesMu   sync.Mutex
+	sourceCheckStatusMu sync.RWMutex
+	sourceCheckStatus   resourceCheckStatus
+	store               *db.Store
+	configDir           string
+	adminKey            string
+	logger              *slog.Logger
+	accessLog           *accesslog.Logger
+	ipLookup            proxy.IPLookupFunc
+	httpClient          *http.Client
+	sessions            *proxy.SessionStore
+	proxyDebug          bool
+	proxyDiag           *proxy.DiagnosticsStore
+	missedDiag          *proxy.MissedRewriteStore
+	proxyH              http.Handler
+	startedAt           time.Time
+	bootSecret          string
 
 	loginThrottle       *loginThrottle
 	launchContinuations *launchContinuations
@@ -168,6 +170,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/proxy-hostnames/{label}", s.requireScopes(s.getProxyHostname, "resources:read"))
 	mux.HandleFunc("GET /api/v1/config/resource-sources", s.requireScopes(s.getResourceSources, "config:read"))
 	mux.HandleFunc("PUT /api/v1/config/resource-sources", s.requireScopes(s.setResourceSources, "admin"))
+	mux.HandleFunc("GET /api/v1/config/resource-sources/status", s.requireScopes(s.getResourceSourceStatus, "config:read"))
 	mux.HandleFunc("POST /api/v1/config/resource-sources/check", s.requireScopes(s.checkResourceSources, "config:write"))
 	mux.HandleFunc("POST /api/v1/config/validate", s.requireScopes(s.validateConfig, "config:write"))
 	mux.HandleFunc("POST /api/v1/config/import", s.requireScopes(s.importConfig, "config:write"))
