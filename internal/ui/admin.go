@@ -32,7 +32,7 @@ func AdminHTML() string {
     button, input, select, textarea { box-sizing: border-box; min-width: 0; max-width: 100%; }
     .topbar > input { width: min(560px, 100%); }
     :focus-visible { outline: 2px solid #8cc7ff; outline-offset: 2px; }
-    input, select, textarea, [tabindex="-1"] { scroll-margin-block: 12px; }
+    button, input, select, textarea, [tabindex="-1"] { scroll-margin-block: 12px; }
     label { color: #c5d0db; }
     .field { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; max-width: 100%; flex: 1 1 200px; }
     .field > input, .field > select { width: 100%; }
@@ -68,7 +68,6 @@ func AdminHTML() string {
     .validation-warning { color: #f5d48a; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .resource-mode-button[aria-pressed="false"] { background: #1d242a; border-color: #303943; }
-    #section-resources[data-resource-mode="basic"] .resource-advanced-only { display: none; }
     @media (max-width: 860px) { .layout, .workspace { grid-template-columns: minmax(0, 1fr); } nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
@@ -115,64 +114,24 @@ func AdminHTML() string {
           </div>
         </section>
 
-        <section id="section-resources" class="section" data-resource-mode="basic">
+        <section id="section-resources" class="section" data-resource-mode="advanced">
           <h2>Resources</h2>
           <div class="toolbar" role="group" aria-label="Resource editing mode">
-            <button id="resource-mode-basic" class="resource-mode-button" aria-pressed="true">Basic</button>
-            <button id="resource-mode-advanced" class="resource-mode-button" aria-pressed="false" aria-controls="resource-advanced">Advanced</button>
+            <button id="resource-mode-basic" class="resource-mode-button" aria-pressed="false" aria-controls="resource-raw">Raw JSON</button>
+            <button id="resource-mode-advanced" class="resource-mode-button" aria-pressed="true" aria-controls="resource-advanced">Resource Config Builder</button>
           </div>
-          <p class="muted">Basic mode focuses on resource browsing and JSON editing. Choose Advanced to use the structured resource builder.</p>
+          <p id="resource-mode-error" role="alert"></p>
+          <p class="muted">Use the builder for resource fields and Raw JSON for the complete configuration. Switching editors preserves your draft.</p>
           <div class="toolbar">
             <button id="load">Load Resources</button>
             <button id="new-resource">New Resource</button>
             <button id="delete-resource" class="danger">Delete Resource</button>
             <button id="export-filtered-json">Export Filtered JSON</button>
           </div>
-          <h3>Resource List</h3>
-          <p class="muted">The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.</p>
-          <div class="toolbar">
-            <label class="field">Search resources<input id="resource-search" placeholder="Search title, ID, entry URL, domain, tag, or notes"></label>
-            <label class="field">Status<select id="resource-status-filter"><option value="all">all statuses</option><option value="active">active</option><option value="disabled">disabled</option><option value="inactive">inactive</option></select></label>
-            <label class="field">Rule type<select id="resource-behavior-filter"><option value="all">all rule types</option><option value="proxy">has proxy domains</option><option value="anonymous">has anonymous URL rules</option><option value="rewrite">has content rewrite rules</option><option value="headers">has request header rules</option><option value="cookies">has cookie policy</option></select></label>
-            <label class="field">Complexity<select id="resource-complexity-filter"><option value="all">all complexity</option><option value="simple">simple</option><option value="advanced">advanced</option></select></label>
-            <label class="field">Tag<select id="resource-tag-filter"><option value="all">all tags</option></select></label>
-            <label class="field">Sort by<select id="resource-sort"><option value="title">title</option><option value="id">id</option><option value="status">status</option><option value="updated_at">updated_at</option><option value="domain_count">domain count</option><option value="complexity">complexity</option></select></label>
-            <label class="field">Sort order<select id="resource-order"><option value="asc">asc</option><option value="desc">desc</option></select></label>
-          </div>
-          <div class="workspace">
-            <aside><div id="resource-list" class="card-list" role="region" aria-label="Resources">No resources loaded.</div></aside>
-            <div>
-              <div id="resource-detail" class="table-wrap" role="region" aria-label="Resource details">Select a resource to inspect domains, rules, compatibility, and actions.</div>
-              <h3>Add or import resource</h3>
-              <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
-              <p class="muted">Up to 20 .json files, 1 MiB each. Uploads remain pending review; each resource must be validated and explicitly saved.</p>
-              <div id="resource-file-queue" class="card-list" aria-live="polite"></div>
-              <h3>Raw JSON Editor</h3>
-              <p class="muted">Paste one resource JSON object. Validation shows the normalized JSON and changes before you publish.</p>
-              <textarea id="editor" spellcheck="false" aria-label="Resource JSON editor"></textarea>
-              <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
-              <div id="resource-preview" class="resource-card" role="region" aria-label="Resource validation and preview" aria-live="polite">Validate and preview JSON before saving.</div>
-              <div class="toolbar">
-                <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
-                <button id="save-resource" disabled>Save Resource</button>
-              </div>
-              <details><summary>Resource repositories — planned</summary><p>Future workflow: choose an approved HTTPS source, fetch a bounded set of JSON files with SSRF protection, review and validate each candidate, preview changes, then explicitly publish. No remote fetching or credential storage is available here.</p></details>
-            </div>
-          </div>
-          <h3>Proxy Test</h3>
-          <div class="toolbar">
-            <label class="field">Target URL<input id="url" value="https://www.jstor.org/stable/example"></label>
-            <button id="test">Test Rule</button>
-            <button id="open-proxy">Open Through Proxy</button>
-            <button id="fetch-proxy">Fetch Through Proxy</button>
-            <button id="resource-missed-rewrites">Load Missed Rewrites</button>
-          </div>
-          <p class="muted">Proxy Test shows matched resource ID, matched domain rule, behavior, role, allowed/denied decision, denial reason, proxy_url, and fetch status when available.</p>
-          <div id="resource-test-output" class="table-wrap">Select a resource or enter a target URL to test proxy matching.</div>
-          <div id="resource-advanced" hidden>
+          <div id="resource-advanced">
           <h3>Resource Config Builder</h3>
-          <p class="muted">Advanced mode exposes the structured resource model directly. Use Basic mode for everyday JSON editing.</p>
-          <p class="muted">Start with a title, entry URL, and main domain. Generate and validate JSON before saving. Add additional domains only when testing or diagnostics show they are needed. See docs/resource-how-to.md for the resource how-to guide.</p>
+          <p class="muted">Edit resource fields here, or switch to Raw JSON for the complete configuration.</p>
+          <p class="muted">Start with a title, entry URL, and main domain. Validate and review changes before saving. Add additional domains only when testing or diagnostics show they are needed. See docs/resource-how-to.md for the resource how-to guide.</p>
           <div class="toolbar">
             <label class="field">Resource ID<input id="builder-id" placeholder="example-resource"></label>
             <label class="field">Title<input id="builder-title" placeholder="Example Resource"></label>
@@ -214,6 +173,50 @@ func AdminHTML() string {
             <button id="load-existing-builder">Load Existing Resource into Builder</button>
           </div>
           </div>
+          <div id="resource-raw" hidden>
+            <h3>Raw JSON Editor</h3>
+            <p class="muted">Paste a resource JSON object or an array. Every entry must pass validation, with no duplicate IDs, before saving.</p>
+            <textarea id="editor" spellcheck="false" aria-label="Resource JSON editor"></textarea>
+          </div>
+          <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
+          <div id="resource-preview" class="resource-card" role="region" aria-label="Resource validation and preview" aria-live="polite">Validate and preview JSON before saving.</div>
+          <div class="toolbar">
+            <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
+            <button id="save-resource" disabled>Save Resource</button>
+          </div>
+          <h3>Resource List</h3>
+          <p class="muted">The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.</p>
+          <div class="toolbar">
+            <label class="field">Search resources<input id="resource-search" placeholder="Search title, ID, entry URL, domain, tag, or notes"></label>
+            <label class="field">Status<select id="resource-status-filter"><option value="all">all statuses</option><option value="active">active</option><option value="disabled">disabled</option><option value="inactive">inactive</option></select></label>
+            <label class="field">Rule type<select id="resource-behavior-filter"><option value="all">all rule types</option><option value="proxy">has proxy domains</option><option value="anonymous">has anonymous URL rules</option><option value="rewrite">has content rewrite rules</option><option value="headers">has request header rules</option><option value="cookies">has cookie policy</option></select></label>
+            <label class="field">Complexity<select id="resource-complexity-filter"><option value="all">all complexity</option><option value="simple">simple</option><option value="advanced">advanced</option></select></label>
+            <label class="field">Tag<select id="resource-tag-filter"><option value="all">all tags</option></select></label>
+            <label class="field">Sort by<select id="resource-sort"><option value="title">title</option><option value="id">id</option><option value="status">status</option><option value="updated_at">updated_at</option><option value="domain_count">domain count</option><option value="complexity">complexity</option></select></label>
+            <label class="field">Sort order<select id="resource-order"><option value="asc">asc</option><option value="desc">desc</option></select></label>
+          </div>
+          <div class="workspace">
+            <aside><div id="resource-list" class="card-list" role="region" aria-label="Resources">No resources loaded.</div></aside>
+            <div>
+              <div id="resource-detail" class="table-wrap" role="region" aria-label="Resource details">Select a resource to inspect domains, rules, compatibility, and actions.</div>
+              <h3>Add or import resource</h3>
+              <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
+              <p class="muted">Up to 20 .json files, 1 MiB each. Each file may contain a resource object or an array. All entries must pass review before saving; failed input is retained.</p>
+              <div id="resource-file-queue" class="card-list" aria-live="polite"></div>
+              <details><summary>Resource repositories — planned</summary><p>Future workflow: choose an approved HTTPS source, fetch a bounded set of JSON files with SSRF protection, review and validate each candidate, preview changes, then explicitly publish. No remote fetching or credential storage is available here.</p></details>
+            </div>
+          </div>
+          <h3>Proxy Test</h3>
+          <div class="toolbar">
+            <label class="field">Target URL<input id="url" value="https://www.jstor.org/stable/example"></label>
+            <button id="test">Test Rule</button>
+            <button id="open-proxy">Open Through Proxy</button>
+            <button id="fetch-proxy">Fetch Through Proxy</button>
+            <button id="resource-missed-rewrites">Load Missed Rewrites</button>
+          </div>
+          <p class="muted">Proxy Test shows matched resource ID, matched domain rule, behavior, role, allowed/denied decision, denial reason, proxy_url, and fetch status when available.</p>
+          <div id="resource-test-output" class="table-wrap">Select a resource or enter a target URL to test proxy matching.</div>
+
         </section>
 
         <section id="section-config" class="section">
@@ -363,15 +366,14 @@ func AdminHTML() string {
     const builderHeaders = document.querySelector('#builder-headers');
     const builderAnonymousRules = document.querySelector('#builder-anonymous-rules');
     const builderRewriteRules = document.querySelector('#builder-rewrite-rules');
-    function setResourceMode(value, remember = true) {
-      const mode = value === 'advanced' ? 'advanced' : 'basic';
+    function setResourceMode(value) {
+      const mode = value === 'basic' ? 'basic' : 'advanced';
       document.querySelector('#section-resources').dataset.resourceMode = mode;
       document.querySelector('#resource-advanced').hidden = mode !== 'advanced';
+      document.querySelector('#resource-raw').hidden = mode !== 'basic';
       document.querySelector('#resource-mode-basic').setAttribute('aria-pressed', String(mode === 'basic'));
       document.querySelector('#resource-mode-advanced').setAttribute('aria-pressed', String(mode === 'advanced'));
-      if (remember) {
-        try { localStorage.setItem('odo.resources.mode', mode); } catch (_) { /* Browsing still works when storage is blocked. */ }
-      }
+
     }
 
     const resourceJSONLimit = 1024 * 1024;
@@ -379,6 +381,8 @@ func AdminHTML() string {
     let resourcePreviewVersion = 0;
     let resourcePublishBusy = false;
     let resourceUploadVersion = 0;
+    let resourceImportSource = null;
+    let resourceFileImports = [];
 
     function updateResourcePublishControls() {
       const ready = !!resourcePreview && hasScope('resources:write') && !resourcePublishBusy;
@@ -437,6 +441,7 @@ func AdminHTML() string {
     function resourceWorkflowError(err) {
       const body = unwrap(err);
       if (err && err.status === 400 && body && Array.isArray(body.errors)) return body.errors;
+      if (err && err.status === 400 && body && typeof body.error === 'string') return [body.error];
       if (err && err.status >= 500) return ['Unable to complete the request.' + (body && body.request_id ? ' Request ID: ' + body.request_id : '')];
       if (err && err.status === 401) return ['Sign in before managing resources.'];
       if (err && err.status === 403) return ['Resource read/write permissions and a valid session are required.'];
@@ -449,10 +454,35 @@ func AdminHTML() string {
       catch (err) { if (err.status === 404) return null; throw err; }
     }
 
+    function renderResourcePreview(panel, { candidate, before, validation }) {
+      const heading = document.createElement('h4');
+      heading.textContent = before ? 'This will update existing resource: ' + candidate.id : 'This will create a new resource: ' + candidate.id;
+      panel.appendChild(heading);
+      resourcePreviewList(panel, 'Validation successful', [
+        'Title: ' + resourceTitle(candidate), 'ID: ' + candidate.id, 'Status: ' + candidate.status,
+        'Entry URLs: ' + ((candidate.entry_urls || candidate.sample_urls || []).join(', ') || 'none'),
+        'Domains: ' + (candidate.domains || []).length,
+        'Anonymous URL rules: ' + (candidate.anonymous_url_rules || []).length,
+        'Content rewrite rules: ' + (candidate.content_rewrite_rules || []).length,
+        'Request header rules: ' + (candidate.request_header_rules || []).length
+      ]);
+      resourcePreviewList(panel, 'Warnings', validation.warnings && validation.warnings.length ? validation.warnings : ['None.'], 'validation-warning');
+      resourcePreviewList(panel, 'Changes', resourceChangeSummary(before, candidate));
+      const raw = document.createElement('details');
+      const label = document.createElement('summary');
+      label.textContent = 'JSON that will be saved (after server normalization)';
+      const json = document.createElement('pre');
+      json.textContent = JSON.stringify(candidate, null, 2);
+      raw.appendChild(label);
+      raw.appendChild(json);
+      panel.appendChild(raw);
+    }
+
     async function previewResource() {
       invalidateResourcePreview();
       const version = resourcePreviewVersion;
       const draft = editor.value;
+      const source = resourceImportSource;
       const panel = document.querySelector('#resource-preview');
       if (new Blob([draft]).size > resourceJSONLimit) {
         resourcePreviewList(panel, 'Errors', ['Resource JSON must be at most 1 MiB.'], 'validation-error');
@@ -464,56 +494,75 @@ func AdminHTML() string {
         resourcePreviewList(panel, 'Errors', ['Invalid JSON. Check quotes, commas, and brackets.'], 'validation-error');
         return;
       }
-      if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-        resourcePreviewList(panel, 'Errors', ['Provide one resource JSON object, not an array or another JSON value.'], 'validation-error');
+      const batch = Array.isArray(parsed);
+      const values = batch ? parsed : [parsed];
+      if (batch) setResourceMode('basic');
+      if (!values.length) {
+        resourcePreviewList(panel, 'Errors', ['Provide a resource object or a non-empty array of resources.'], 'validation-error');
         return;
       }
       panel.textContent = 'Validating with Odo…';
-      try {
-        const validation = unwrap(await api('/api/v1/resources/validate', { method: 'POST', body: draft }));
-        const candidate = validation.normalized;
-        if (new Blob([JSON.stringify(candidate)]).size > resourceJSONLimit) {
-          if (version !== resourcePreviewVersion || editor.value !== draft) return;
-          panel.textContent = '';
-          resourcePreviewList(panel, 'Errors', ['Normalized resource JSON exceeds 1 MiB. Reduce it before saving.'], 'validation-error');
-          return;
+      const entries = [], errors = [], ids = new Map();
+      for (const [index, value] of values.entries()) {
+        if (version !== resourcePreviewVersion || editor.value !== draft) return;
+        const entryLabel = 'Entry ' + (index + 1);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          errors.push(entryLabel + ': expected a resource object.');
+          continue;
         }
-        const before = await existingResource(candidate.id);
-        if (version !== resourcePreviewVersion || editor.value !== draft) return;
-        panel.textContent = '';
-        const heading = document.createElement('h4');
-        heading.textContent = before ? 'This will update existing resource: ' + candidate.id : 'This will create a new resource: ' + candidate.id;
-        panel.appendChild(heading);
-        resourcePreviewList(panel, 'Validation successful', [
-          'Title: ' + resourceTitle(candidate), 'ID: ' + candidate.id, 'Status: ' + candidate.status,
-          'Entry URLs: ' + ((candidate.entry_urls || candidate.sample_urls || []).join(', ') || 'none'),
-          'Domains: ' + (candidate.domains || []).length,
-          'Anonymous URL rules: ' + (candidate.anonymous_url_rules || []).length,
-          'Content rewrite rules: ' + (candidate.content_rewrite_rules || []).length,
-          'Request header rules: ' + (candidate.request_header_rules || []).length
-        ]);
-        resourcePreviewList(panel, 'Warnings', validation.warnings && validation.warnings.length ? validation.warnings : ['None.'], 'validation-warning');
-        resourcePreviewList(panel, 'Changes', resourceChangeSummary(before, candidate));
-        const raw = document.createElement('details');
-        const label = document.createElement('summary');
-        label.textContent = 'JSON that will be saved (after server normalization)';
-        const json = document.createElement('pre');
-        json.textContent = JSON.stringify(candidate, null, 2);
-        raw.appendChild(label);
-        raw.appendChild(json);
-        panel.appendChild(raw);
-        resourcePreview = { candidate, before, draft, version };
-        document.querySelector('#save-resource').textContent = before ? 'Update existing resource' : 'Save as new resource';
-        updateResourcePublishControls();
-      } catch (err) {
-        if (version !== resourcePreviewVersion || editor.value !== draft) return;
-        panel.textContent = '';
-        resourcePreviewList(panel, 'Errors', resourceWorkflowError(err), 'validation-error');
-        const body = unwrap(err);
-        if (err.status === 400 && body && Array.isArray(body.warnings) && body.warnings.length) {
-          resourcePreviewList(panel, 'Warnings', body.warnings, 'validation-warning');
+        const id = typeof value.id === 'string' ? value.id.trim() : '';
+        if (id) {
+          if (ids.has(id)) errors.push(entryLabel + ': duplicate ID "' + id + '" (also entry ' + ids.get(id) + ').');
+          else ids.set(id, index + 1);
+        }
+        try {
+          const validation = unwrap(await api('/api/v1/resources/validate', { method: 'POST', body: JSON.stringify(value) }));
+          const candidate = validation.normalized;
+          if (new Blob([JSON.stringify(candidate)]).size > resourceJSONLimit) {
+            errors.push(entryLabel + ': normalized resource JSON exceeds 1 MiB.');
+            continue;
+          }
+          const before = await existingResource(candidate.id);
+          entries.push({ candidate, before, validation, index });
+        } catch (err) {
+          for (const error of resourceWorkflowError(err)) errors.push(entryLabel + (id ? ' (' + id + ')' : '') + ': ' + error);
         }
       }
+      if (version !== resourcePreviewVersion || editor.value !== draft) return;
+      panel.textContent = '';
+      if (errors.length) resourcePreviewList(panel, 'Errors — nothing will be saved', errors, 'validation-error');
+      for (const entry of entries) {
+        if (batch) resourcePreviewList(panel, 'Entry ' + (entry.index + 1), [entry.candidate.id]);
+        renderResourcePreview(panel, entry);
+      }
+      if (errors.length) return;
+      resourcePreview = { entries, draft, version, source };
+      document.querySelector('#save-resource').textContent = batch ? 'Save ' + entries.length + ' resources' : entries[0].before ? 'Update existing resource' : 'Save as new resource';
+      updateResourcePublishControls();
+    }
+
+    function clearPersistedImport(preview) {
+      const source = preview.source;
+      if (source && source.version === resourceUploadVersion && source.text === preview.draft) {
+        source.saved = true;
+        source.text = '';
+        source.label.textContent = source.file.name + ' — Saved';
+        source.review.disabled = true;
+        if (resourceFileImports.every(item => item.saved)) {
+          document.querySelector('#resource-files').value = '';
+          document.querySelector('#resource-file-queue').textContent = '';
+          resourceFileImports = [];
+        }
+      }
+      // Never erase a newer draft or another file selected during the save.
+      if (resourcePreview !== preview || editor.value !== preview.draft) return false;
+      invalidateResourcePreview();
+      editor.value = '';
+      loadBuilder({});
+      resourceImportSource = null;
+      selectedResourceId = '';
+      resourceDetail.textContent = 'Select a resource to inspect domains, rules, compatibility, and actions.';
+      return true;
     }
 
     async function publishResource() {
@@ -522,33 +571,39 @@ func AdminHTML() string {
       if (editor.value !== preview.draft) { invalidateResourcePreview(); return; }
       resourcePublishBusy = true;
       updateResourcePublishControls();
-      let saved = false;
+      const saved = [];
+      let completed = false;
       let resultVersion = preview.version;
       try {
-        const current = await existingResource(preview.candidate.id);
-        if (resourcePreview !== preview || editor.value !== preview.draft) return;
-        if (stableResourceJSON(current) !== stableResourceJSON(preview.before)) {
-          await previewResource();
-          const notice = document.createElement('p');
-          notice.textContent = 'The saved resource changed since your preview. Review it again and confirm before saving.';
-          document.querySelector('#resource-preview').prepend(notice);
-          return;
+        // Check every saved definition before the first write, not partway through a batch.
+        for (const entry of preview.entries) {
+          const current = await existingResource(entry.candidate.id);
+          if (resourcePreview !== preview || editor.value !== preview.draft) return;
+          if (stableResourceJSON(current) !== stableResourceJSON(entry.before)) {
+            await previewResource();
+            const notice = document.createElement('p');
+            notice.textContent = 'The saved resource changed since your preview. Review it again and confirm before saving.';
+            document.querySelector('#resource-preview').prepend(notice);
+            return;
+          }
         }
-        const path = preview.before ? '/api/v1/resources/' + encodeURIComponent(preview.candidate.id) : '/api/v1/resources';
-        const result = await api(path, { method: preview.before ? 'PUT' : 'POST', body: JSON.stringify(preview.candidate) });
-        saved = true;
-        if (resourcePreview === preview && editor.value === preview.draft) {
-          setEditor(unwrap(result));
-          resultVersion = resourcePreviewVersion;
-          document.querySelector('#resource-preview').textContent = 'Saved resource: ' + preview.candidate.id;
+        for (const entry of preview.entries) {
+          const path = entry.before ? '/api/v1/resources/' + encodeURIComponent(entry.candidate.id) : '/api/v1/resources';
+          await api(path, { method: entry.before ? 'PUT' : 'POST', body: JSON.stringify(entry.candidate) });
+          saved.push(entry.candidate.id);
         }
+        completed = true;
+        const cleared = clearPersistedImport(preview);
+        if (cleared) resultVersion = resourcePreviewVersion;
+        if (cleared) document.querySelector('#resource-preview').textContent = 'Saved resources: ' + saved.join(', ');
         await loadResources();
       } catch (err) {
-        // Do not overwrite a newer draft's preview with a stale request result.
+        // A failed or partially completed batch retains the entire input for correction/review.
         if (resourcePreviewVersion === resultVersion) {
           invalidateResourcePreview();
           const panel = document.querySelector('#resource-preview');
-          panel.textContent = saved ? 'The resource was saved, but the list could not be refreshed.' : 'Save was not confirmed. Preview again before retrying.';
+          panel.textContent = completed ? 'Resources were saved, but the list could not be refreshed.' : 'Import incomplete. Input retained. Preview again before retrying.';
+          if (saved.length) resourcePreviewList(panel, 'Saved resources', saved);
           resourcePreviewList(panel, 'Errors', resourceWorkflowError(err), 'validation-error');
         }
       } finally {
@@ -559,42 +614,53 @@ func AdminHTML() string {
 
     async function queueResourceFiles(files) {
       const version = ++resourceUploadVersion;
+      resourceFileImports = [];
+      resourceImportSource = null;
       const queue = document.querySelector('#resource-file-queue');
       queue.textContent = '';
       if (files.length > 20) { queue.textContent = 'Select at most 20 JSON files at a time.'; return; }
-      for (const file of files) {
+      // Register every selected file before reading, so an early save cannot clear pending files.
+      resourceFileImports = files.map(file => ({ file, version, saved: false }));
+      for (const source of resourceFileImports) {
+        const file = source.file;
         if (version !== resourceUploadVersion) return;
         const row = document.createElement('div');
         row.className = 'resource-card';
         const label = document.createElement('p');
+        source.label = label;
         label.textContent = file.name;
         row.appendChild(label);
         queue.appendChild(row);
         if (!file.name.toLowerCase().endsWith('.json')) { label.textContent += ' — Only .json files are accepted.'; continue; }
         if (file.size > resourceJSONLimit) { label.textContent += ' — File exceeds 1 MiB.'; continue; }
-        let text, resource;
         try {
-          text = await file.text();
+          source.text = await file.text();
           if (version !== resourceUploadVersion) return;
-          resource = JSON.parse(text);
-          if (!resource || Array.isArray(resource) || typeof resource !== 'object') throw new Error('not an object');
         } catch (_) {
           if (version !== resourceUploadVersion) return;
-          label.textContent += ' — Could not read a resource JSON object.';
+          label.textContent += ' — Could not read file. Select it again to retry.';
           continue;
         }
-        label.textContent += ' — ' + resourceTitle(resource) + ' (ID: ' + (resource.id || 'missing') + ') — Pending review';
+        label.textContent += ' — Pending review';
         const review = document.createElement('button');
+        source.review = review;
         review.textContent = 'Review JSON';
         review.addEventListener('click', async () => {
-          // Merely selecting/uploading a file never writes a resource.
+          // Selecting/uploading a file never writes a resource; malformed input stays editable.
           invalidateResourcePreview();
-          editor.value = text;
+          resourceImportSource = source;
+          editor.value = source.text;
+          setResourceMode('basic');
           focusArea(document.querySelector('#resource-preview'));
           await previewResource();
         });
         row.appendChild(review);
       }
+    }
+
+    function resourceDraftChanged() {
+      if (resourceImportSource) resourceImportSource.text = editor.value;
+      invalidateResourcePreview();
     }
 
     let resources = [];
@@ -663,6 +729,7 @@ func AdminHTML() string {
       const section = element.closest('.section');
       if (section) switchSection(section.id.slice('section-'.length));
       if (element.closest('#resource-advanced')) setResourceMode('advanced');
+      if (element.closest('#resource-raw')) setResourceMode('basic');
       if (!element.matches('input, select, textarea, button, a[href], [tabindex]')) element.tabIndex = -1;
       element.focus({ preventScroll: true });
       element.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
@@ -678,12 +745,14 @@ func AdminHTML() string {
     function removeBuilderRow(row, addButtonID) {
       const adjacent = row.nextElementSibling || row.previousElementSibling;
       row.remove();
+      syncBuilderDraft();
       focusArea(adjacent ? adjacent.querySelector('input') : document.getElementById(addButtonID));
     }
 
     function addDomainRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="domain-host" placeholder="host" aria-label="Host">' +
         '<select class="domain-behavior"><option>proxy</option><option>cookie_domain</option><option>redirect_only</option><option>block</option><option>external_allow</option></select>' +
         '<label><input type="checkbox" class="domain-subdomains"> include subdomains</label>' +
@@ -692,7 +761,7 @@ func AdminHTML() string {
         '<input class="domain-notes" placeholder="notes">' +
         '<button type="button" class="danger">Remove row</button>';
       row.querySelector('.domain-host').value = value.host || '';
-      row.querySelector('.domain-behavior').value = value.behavior || 'proxy';
+      row.querySelector('.domain-behavior').value = domainBehavior(value);
       row.querySelector('.domain-subdomains').checked = !!value.include_subdomains || value.match === 'subdomain';
       row.querySelector('.domain-role').value = value.role || 'content';
       row.querySelector('.domain-rewrite-js').checked = !!value.rewrite_javascript;
@@ -705,6 +774,7 @@ func AdminHTML() string {
     function addHeaderRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="header-name" placeholder="Header name">' +
         '<select class="header-action"><option>remove</option><option>preserve</option></select>' +
         '<select class="header-phase"><option>request</option><option>response</option></select>' +
@@ -720,6 +790,7 @@ func AdminHTML() string {
     function addAnonymousRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="anon-pattern" placeholder="https://host/path/*">' +
         '<select class="anon-behavior"><option>allow_public_proxy</option><option>block</option></select>' +
         '<input class="anon-methods" placeholder="GET, HEAD">' +
@@ -737,6 +808,7 @@ func AdminHTML() string {
     function addRewriteRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="rewrite-types" placeholder="text/html, application/javascript">' +
         '<input class="rewrite-find" placeholder="Find">' +
         '<input class="rewrite-replace" placeholder="Replace">' +
@@ -853,7 +925,9 @@ func AdminHTML() string {
 
     function setEditor(value) {
       invalidateResourcePreview();
+      resourceImportSource = null;
       editor.value = JSON.stringify(value, null, 2);
+      loadBuilder(value);
       selectedResourceId = value.id || '';
       const entry = firstEntryURL(value);
       if (entry) document.querySelector('#url').value = entry;
@@ -1006,12 +1080,12 @@ func AdminHTML() string {
       actions.querySelector('#detail-open').addEventListener('click', () => { const entry = firstEntryURL(resource); if (entry) window.open(proxyURL(entry), '_blank', 'noopener'); });
       actions.querySelector('#detail-test').addEventListener('click', () => testFirstEntryURL(resource));
       actions.querySelector('#detail-validate').addEventListener('click', async () => validateResource(resource));
-      actions.querySelector('#detail-load-builder').addEventListener('click', () => { loadBuilder(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
+      actions.querySelector('#detail-load-builder').addEventListener('click', () => { setEditor(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
       actions.querySelector('#detail-edit-json').addEventListener('click', () => { setEditor(resource); focusArea(editor); });
       actions.querySelector('#detail-export').addEventListener('click', () => { downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource); focusArea(output); });
     }
 
-    function buildResourceConfig() {
+    function readBuilderFields() {
       const methods = Array.from(document.querySelectorAll('.builder-method:checked')).map(input => input.value);
       const domains = Array.from(builderDomains.querySelectorAll('.toolbar')).map(row => ({
         host: row.querySelector('.domain-host').value.trim(),
@@ -1020,23 +1094,23 @@ func AdminHTML() string {
         role: row.querySelector('.domain-role').value,
         rewrite_javascript: row.querySelector('.domain-rewrite-js').checked,
         notes: row.querySelector('.domain-notes').value.trim()
-      })).filter(domain => domain.host);
+      }));
       const requestHeaderRules = Array.from(builderHeaders.querySelectorAll('.toolbar')).map(row => ({
         name: row.querySelector('.header-name').value.trim(),
         action: row.querySelector('.header-action').value,
         phase: row.querySelector('.header-phase').value
-      })).filter(rule => rule.name);
+      }));
       const anonymousRules = Array.from(builderAnonymousRules.querySelectorAll('.toolbar')).map(row => ({
         pattern: row.querySelector('.anon-pattern').value.trim(),
         behavior: row.querySelector('.anon-behavior').value,
         methods: row.querySelector('.anon-methods').value.split(',').map(value => value.trim()).filter(Boolean),
         notes: row.querySelector('.anon-notes').value.trim()
-      })).filter(rule => rule.pattern);
+      }));
       const rewriteRules = Array.from(builderRewriteRules.querySelectorAll('.toolbar')).map(row => ({
         content_types: row.querySelector('.rewrite-types').value.split(',').map(value => value.trim()).filter(Boolean),
         find: row.querySelector('.rewrite-find').value,
         replace: row.querySelector('.rewrite-replace').value
-      })).filter(rule => rule.find);
+      }));
       const entryURL = document.querySelector('#builder-entry-url').value.trim();
       const cookieDomains = document.querySelector('#builder-cookie-domains').value.split(',').map(value => value.trim()).filter(Boolean);
       return {
@@ -1064,8 +1138,73 @@ func AdminHTML() string {
       };
     }
 
+    // Keep fields not exposed by the builder, and patch only controls the user changed.
+    let builderOriginal = {}, builderBaseline = {}, builderSyncedJSON = '';
+    const builderLists = { domains: builderDomains, request_header_rules: builderHeaders,
+      anonymous_url_rules: builderAnonymousRules, content_rewrite_rules: builderRewriteRules };
+    function changedBuilderFields(original, before, after) {
+      const result = { ...original };
+      for (const [key, value] of Object.entries(after)) {
+        if (stableResourceJSON(value) === stableResourceJSON((before || {})[key])) continue;
+        result[key] = value && typeof value === 'object' && !Array.isArray(value)
+          ? changedBuilderFields((original || {})[key], (before || {})[key], value) : value;
+      }
+      return result;
+    }
+
+    function buildResourceConfig() {
+      const fields = readBuilderFields();
+      const result = changedBuilderFields(builderOriginal, builderBaseline, fields);
+      for (const [key, container] of Object.entries(builderLists)) {
+        if (stableResourceJSON(fields[key]) === stableResourceJSON(builderBaseline[key])) continue;
+        result[key] = Array.from(container.children).map((row, index) => {
+          const value = fields[key][index];
+          const updated = changedBuilderFields(row.resourceValue, row.resourceBaseline, value);
+          // Legacy domain match/action fields must not override an edited checkbox.
+          if (key === 'domains' && value.include_subdomains !== (row.resourceBaseline || {}).include_subdomains) updated.behavior = value.behavior;
+          return updated;
+        });
+      }
+      if (stableResourceJSON(fields.entry_urls) !== stableResourceJSON(builderBaseline.entry_urls)) {
+        result.entry_urls = [fields.entry_urls[0] || '', ...(builderOriginal.entry_urls || builderOriginal.sample_urls || []).slice(1)];
+      }
+      return result;
+    }
+
+    function syncBuilderDraft() {
+      const text = JSON.stringify(buildResourceConfig(), null, 2);
+      if (text !== editor.value) {
+        editor.value = text;
+        resourceDraftChanged();
+      }
+      builderSyncedJSON = editor.value;
+    }
+
+    function chooseResourceMode(mode) {
+      if (mode === 'advanced' && editor.value !== builderSyncedJSON) {
+        const resource = parseJSONEditor(editor, 'resource');
+        if (!resource || typeof resource !== 'object' || Array.isArray(resource)) {
+          document.querySelector('#resource-mode-error').textContent = 'Correct the resource JSON object before switching to the builder.';
+          focusArea(editor);
+          return;
+        }
+        try {
+          for (const key of ['domains', 'request_header_rules', 'anonymous_url_rules', 'content_rewrite_rules']) {
+            if (resource[key] != null && (!Array.isArray(resource[key]) || resource[key].some(row => !row || typeof row !== 'object' || Array.isArray(row)))) throw new Error('Invalid rows');
+          }
+          loadBuilder(resource);
+        } catch (_) {
+          document.querySelector('#resource-mode-error').textContent = 'This JSON cannot be shown in the builder. Correct its field types, then try again.';
+          focusArea(editor);
+          return;
+        }
+      }
+      document.querySelector('#resource-mode-error').textContent = '';
+      setResourceMode(mode);
+      focusArea(document.querySelector(mode === 'advanced' ? '#builder-id' : '#editor'));
+    }
+
     function loadBuilder(resource) {
-      setResourceMode('advanced');
       document.querySelector('#builder-id').value = resource.id || '';
       document.querySelector('#builder-title').value = resource.title || resource.name || '';
       document.querySelector('#builder-entry-url').value = (resource.entry_urls || resource.sample_urls || [''])[0] || '';
@@ -1086,6 +1225,12 @@ func AdminHTML() string {
       document.querySelector('#builder-referer-recovery').checked = compatibility.referer_recovery !== false;
       document.querySelector('#builder-js-shim').checked = compatibility.js_shim !== false;
       document.querySelector('#builder-app-data').checked = compatibility.app_data_recovery !== false;
+      builderOriginal = resource;
+      builderBaseline = readBuilderFields();
+      builderSyncedJSON = editor.value;
+      for (const [key, container] of Object.entries(builderLists)) {
+        Array.from(container.children).forEach((row, index) => { row.resourceBaseline = builderBaseline[key][index]; });
+      }
     }
 
     function parseJSONEditor(textarea, label) {
@@ -1189,7 +1334,6 @@ func AdminHTML() string {
         card.appendChild(actions);
         resourceList.appendChild(card);
       }
-      if (!selectedResourceId && items[0]) setEditor(items[0]);
     }
 
     function selectAPIKey(key) {
@@ -1509,16 +1653,16 @@ func AdminHTML() string {
     document.querySelector('#dash-api-keys').addEventListener('click', async () => { switchSection('api-keys'); try { await loadAPIKeys(); } catch (err) { show(err); } });
     document.querySelector('#dash-users').addEventListener('click', async () => { switchSection('users'); try { await loadUsers(); } catch (err) { show(err); } });
 
-    document.querySelector('#resource-mode-basic').addEventListener('click', () => setResourceMode('basic'));
-    document.querySelector('#resource-mode-advanced').addEventListener('click', () => setResourceMode('advanced'));
+    document.querySelector('#resource-mode-basic').addEventListener('click', () => chooseResourceMode('basic'));
+    document.querySelector('#resource-mode-advanced').addEventListener('click', () => chooseResourceMode('advanced'));
     document.querySelector('#validate-resource-editor').addEventListener('click', previewResource);
     document.querySelector('#preview-resource').addEventListener('click', previewResource);
     document.querySelector('#confirm-resource-publish').addEventListener('change', updateResourcePublishControls);
-    document.querySelector('#editor').addEventListener('input', invalidateResourcePreview);
+    document.querySelector('#editor').addEventListener('input', resourceDraftChanged);
     document.querySelector('#resource-files').addEventListener('change', event => queueResourceFiles(Array.from(event.target.files)));
 
     document.querySelector('#load').addEventListener('click', async () => { try { await loadResources(); } catch (err) { show(err); } });
-    document.querySelector('#new-resource').addEventListener('click', () => { setEditor(template); show('New resource template loaded.'); });
+    document.querySelector('#new-resource').addEventListener('click', () => { setEditor(template); setResourceMode('advanced'); document.querySelector('#resource-mode-error').textContent = ''; show('New resource template loaded.'); focusArea(document.querySelector('#builder-id')); });
     document.querySelector('#save-resource').addEventListener('click', publishResource);
     document.querySelector('#delete-resource').addEventListener('click', async () => {
       const resource = parseJSONEditor(editor, 'resource');
@@ -1538,17 +1682,17 @@ func AdminHTML() string {
     document.querySelector('#add-header-rule').addEventListener('click', () => focusArea(addHeaderRuleRow().querySelector('input')));
     document.querySelector('#add-rewrite-rule').addEventListener('click', () => focusArea(addRewriteRuleRow().querySelector('input')));
     document.querySelector('#generate-json').addEventListener('click', () => {
-      const resource = buildResourceConfig();
-      setEditor(resource);
-      show(resource);
+      syncBuilderDraft();
+      show(buildResourceConfig());
     });
     document.querySelector('#validate-json').addEventListener('click', async () => {
-      const resource = parseJSONEditor(editor, 'resource');
-      if (resource) await validateResource(resource);
-      else focusArea(output);
+      focusArea(document.querySelector('#resource-preview'));
+      await previewResource();
     });
     document.querySelector('#save-builder-resource').addEventListener('click', async () => {
-      await validateResource(buildResourceConfig());
+      syncBuilderDraft();
+      focusArea(document.querySelector('#resource-preview'));
+      await previewResource();
     });
     document.querySelector('#export-json').addEventListener('click', () => {
       const resource = parseJSONEditor(editor, 'resource') || buildResourceConfig();
@@ -1806,8 +1950,7 @@ func AdminHTML() string {
         'restore-user', 'settings-health', 'save-saml-provider', 'delete-saml-provider'],
       '#resource-list': ['dash-resources', 'load'],
       '#resource-preview': ['validate-resource-editor', 'preview-resource', 'save-resource'],
-      '#editor': ['resource-mode-basic', 'generate-json'],
-      '#builder-id': ['resource-mode-advanced'],
+      '#editor': ['generate-json'],
       '#api-key-table': ['dash-api-keys', 'load-api-keys'],
       '#api-key-editor': ['new-api-key'],
       '#user-list': ['dash-users', 'load-users'],
@@ -1823,12 +1966,15 @@ func AdminHTML() string {
       }
     }
 
-    try { setResourceMode(localStorage.getItem('odo.resources.mode'), false); } catch (_) { setResourceMode('basic', false); }
+    setResourceMode('advanced');
+    const builderPanel = document.querySelector('#resource-advanced');
+    builderPanel.addEventListener('input', syncBuilderDraft);
+    builderPanel.addEventListener('change', syncBuilderDraft);
+    builderPanel.addEventListener('click', event => {
+      if (event.target.closest('#add-domain, #add-header-rule, #add-anonymous-rule, #add-rewrite-rule')) syncBuilderDraft();
+    });
 
-    addDomainRow();
-    addHeaderRuleRow({ name: 'X-Requested-With', action: 'remove', phase: 'request' });
-    addAnonymousRuleRow();
-    addRewriteRuleRow();
+    setEditor(template);
     loadSession();
   </script>
 </body>

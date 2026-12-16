@@ -1,0 +1,230 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// Exercise the actual import UI and APIs, including browser file selection cleanup.
+func TestChromiumResourceArrayImport(t *testing.T) {
+	binary := os.Getenv("ODO_TEST_CHROMIUM")
+	if binary == "" {
+		t.Skip("set ODO_TEST_CHROMIUM to run resource import browser checks")
+	}
+	server := newTestServer(t, "secret")
+	createLocalTestUserWithRoles(t, server, "admin", "correct horse battery", []string{"admin"})
+	var writes, validations, failWrite atomic.Int32
+	var failRefresh, delayWrite atomic.Bool
+	started, release := make(chan struct{}, 1), make(chan struct{}, 1)
+	routes := server.Routes()
+	listener := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/api/v1/resources/validate" {
+			validations.Add(1)
+		}
+		if (r.Method == "POST" && r.URL.Path == "/api/v1/resources") || (r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/v1/resources/")) {
+			if delayWrite.Load() {
+				started <- struct{}{}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+			}
+			n := writes.Add(1)
+			if n == failWrite.Load() {
+				http.Error(w, "test persistence failure", 500)
+				return
+			}
+		}
+		if failRefresh.Load() && r.Method == "GET" && r.URL.Path == "/api/v1/resources" {
+			http.Error(w, "test refresh failure", 500)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	defer listener.Close()
+	address, _ := url.Parse(listener.URL)
+	c := newHandoffChromium(t, binary, address.Host, "")
+	c.call("Page.navigate", map[string]any{"url": listener.URL + "/admin"})
+	c.waitFor(`document.querySelector('input[name="password"]') !== null`)
+	c.evaluate(`document.querySelector('[name="username"]').value='admin';document.querySelector('[name="password"]').value='correct horse battery';document.forms[0].requestSubmit();true`)
+	c.waitFor(`document.querySelector('#session-summary')?.textContent.includes('admin')`)
+	c.evaluate(`document.querySelector('[data-section="resources"]').click();true`)
+	check := func(expression, message string) {
+		t.Helper()
+		if !c.evaluate(expression) {
+			t.Fatal(message)
+		}
+	}
+	// Await existing async page functions without adding a browser dependency or test-only UI hooks.
+	run := func(expression string) {
+		t.Helper()
+		var reply struct {
+			Result struct {
+				Value bool `json:"value"`
+			} `json:"result"`
+		}
+		result := c.call("Runtime.evaluate", map[string]any{"expression": "(async()=>{" + expression + ";return true})()", "awaitPromise": true, "returnByValue": true})
+		if err := json.Unmarshal(result, &reply); err != nil || !reply.Result.Value {
+			t.Fatalf("browser action failed: %s", result)
+		}
+	}
+	resource := func(id string) string { return strings.ReplaceAll(resourceImportJSON, "import-demo", id) }
+	upload := func(payload string) {
+		t.Helper()
+		run(fmt.Sprintf(`const files=new DataTransfer();files.items.add(new File([%q],'resources.json',{type:'application/json'}));document.querySelector('#resource-files').files=files.files;await queueResourceFiles(Array.from(files.files));document.querySelector('#resource-file-queue button').click()`, payload))
+		c.waitFor(`resourcePreview !== null || document.querySelector('#resource-preview').textContent.includes('Errors')`)
+	}
+	save := func() {
+		t.Helper()
+		check(`resourcePreview !== null`, "save has no validated preview")
+		run(`document.querySelector('#confirm-resource-publish').checked=true;document.querySelector('#confirm-resource-publish').dispatchEvent(new Event('change'));await publishResource()`)
+	}
+	persisted := func(id string, want bool) {
+		t.Helper()
+		_, found, err := server.store.GetResource(id)
+		if err != nil || found != want {
+			t.Fatalf("resource %s persisted=%v want=%v: %v", id, found, want, err)
+		}
+	}
+	for _, tc := range []struct {
+		name, payload, want string
+		validated           int32
+	}{
+		{"invalid array", `[{"id":"invalid-one"},{"id":"invalid-two"}]`, "Entry 2", 2},
+		{"duplicate IDs", `[` + resource("duplicate") + `,` + resource(" duplicate ") + `]`, "duplicate ID", 2},
+		{"mixed array", `[` + resource("mixed-valid") + `,null,{"id":"mixed-invalid"},` + resource("mixed-last") + `]`, "Entry 3", 3},
+		{"empty array", `[]`, "non-empty array", 0},
+		{"malformed JSON", `[{"id":`, "Invalid JSON", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			validations.Store(0)
+			writes.Store(0)
+			upload(tc.payload)
+			check(`document.querySelector('#save-resource').disabled && resourcePreview===null`, "invalid batch enabled save")
+			check(fmt.Sprintf(`document.querySelector('#resource-preview').textContent.includes(%q)`, tc.want), "missing indexed/duplicate error")
+			check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1`, tc.payload), "failed input was cleared")
+			if validations.Load() != tc.validated || writes.Load() != 0 {
+				t.Fatalf("validated %d want %d; writes %d", validations.Load(), tc.validated, writes.Load())
+			}
+			persisted("mixed-valid", false)
+			persisted("mixed-last", false)
+		})
+	}
+	t.Run("single object compatibility and cleanup", func(t *testing.T) {
+		writes.Store(0)
+		upload(resource("single-import"))
+		check(`editor.value.length>0 && document.querySelector('#resource-files').files.length===1`, "preview cleared unsaved input")
+		persisted("single-import", false)
+		save()
+		persisted("single-import", true)
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===0 && document.querySelector('#builder-id').value===''`, "successful object import did not clear input")
+	})
+	t.Run("valid array with create and update", func(t *testing.T) {
+		writes.Store(0)
+		validations.Store(0)
+		payload := `[` + strings.ReplaceAll(resource("single-import"), "Import Demo", "Updated") + `,` + resource("array-new") + `]`
+		upload(payload)
+		if writes.Load() != 0 || validations.Load() != 2 {
+			t.Fatal("array was not fully validated before persistence")
+		}
+		check(`document.querySelector('#resource-preview').textContent.includes('This will update existing resource: single-import')`, "missing update review")
+		save()
+		persisted("array-new", true)
+		updated, _, _ := server.store.GetResource("single-import")
+		if updated.Title != "Updated" || writes.Load() != 2 {
+			t.Fatal("array create/update failed")
+		}
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===0`, "successful array import did not clear input")
+	})
+	t.Run("partial persistence failure and retry", func(t *testing.T) {
+		writes.Store(0)
+		failWrite.Store(2)
+		payload := `[` + resource("partial-one") + `,` + resource("partial-two") + `,` + resource("partial-three") + `]`
+		upload(payload)
+		save()
+		persisted("partial-one", true)
+		persisted("partial-two", false)
+		persisted("partial-three", false)
+		check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1 && document.querySelector('#resource-preview').textContent.includes('partial-one')`, payload), "partial failure lost input or saved-ID report")
+		failWrite.Store(0)
+		run(`await previewResource()`)
+		save()
+		persisted("partial-two", true)
+		persisted("partial-three", true)
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===0`, "retry did not clear successfully saved input")
+	})
+	t.Run("failed file corrected in raw editor", func(t *testing.T) {
+		upload(`[{"id":`)
+		run(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));await previewResource()`, resource("corrected")))
+		save()
+		persisted("corrected", true)
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===0`, "corrected file was not cleared after save")
+	})
+	t.Run("refresh failure after persistence", func(t *testing.T) {
+		upload(resource("refresh-saved"))
+		failRefresh.Store(true)
+		save()
+		failRefresh.Store(false)
+		persisted("refresh-saved", true)
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===0 && document.querySelector('#resource-preview').textContent.includes('list could not be refreshed')`, "refresh error incorrectly retained successfully persisted input")
+	})
+	t.Run("pasted array", func(t *testing.T) {
+		run(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));await previewResource()`, `[`+resource("pasted-one")+`,`+resource("pasted-two")+`]`))
+		save()
+		persisted("pasted-one", true)
+		persisted("pasted-two", true)
+		check(`editor.value===''`, "pasted array was not cleared after persistence")
+	})
+	t.Run("multiple files retain pending selection", func(t *testing.T) {
+		run(fmt.Sprintf(`const files=new DataTransfer();files.items.add(new File([%q],'first.json'));files.items.add(new File(['[{"id":'],'second.json'));document.querySelector('#resource-files').files=files.files;await queueResourceFiles(Array.from(files.files));document.querySelector('#resource-file-queue button').click()`, resource("multi-first")))
+		c.waitFor(`resourcePreview!==null`)
+		save()
+		persisted("multi-first", true)
+		check(`editor.value==='' && document.querySelector('#resource-files').files.length===2`, "pending file selection was cleared")
+		run(`document.querySelectorAll('#resource-file-queue button')[1].click()`)
+		c.waitFor(`document.querySelector('#resource-preview').textContent.includes('Invalid JSON')`)
+		check(`editor.value==='[{"id":'`, "failed file was not retained for correction")
+		run(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));await previewResource()`, resource("multi-corrected")))
+		save()
+		persisted("multi-corrected", true)
+		check(`document.querySelector('#resource-files').files.length===0`, "completed file selection was not cleared")
+	})
+	t.Run("failed first write retains input", func(t *testing.T) {
+		writes.Store(0)
+		failWrite.Store(1)
+		payload := `[` + resource("failed-first") + `]`
+		upload(payload)
+		save()
+		failWrite.Store(0)
+		persisted("failed-first", false)
+		check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1`, payload), "first-write failure cleared input")
+	})
+	t.Run("save completion preserves newer edits", func(t *testing.T) {
+		upload(resource("slow-save"))
+		delayWrite.Store(true)
+		c.evaluate(`document.querySelector('#confirm-resource-publish').checked=true;publishResource();true`)
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("save did not start")
+		}
+		newer := resource("newer-draft")
+		c.evaluate(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));true`, newer))
+		release <- struct{}{}
+		delayWrite.Store(false)
+		c.waitFor(`!resourcePublishBusy`)
+		persisted("slow-save", true)
+		persisted("newer-draft", false)
+		check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1`, newer), "late completion cleared newer input")
+	})
+
+}

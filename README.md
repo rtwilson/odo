@@ -99,6 +99,8 @@ Open `http://127.0.0.1:8080/admin`. The admin UI is organized into sections for 
 
 The **Browse Resources** link in the admin header opens the existing patron-facing `/resources` catalog using your signed-in session. Use the **Resources** admin section to manage resource configuration.
 
+Admin navigation and action buttons move keyboard focus and scroll to the relevant section, editor, new row, or result panel. **Add Domain** focuses the new Host field; **Edit JSON** focuses the Raw JSON editor; resource tests and **Load Missed Rewrites** focus Output. Delayed responses update their results without moving focus again. **New Resource** opens the builder and focuses Resource ID.
+
 The built-in admin UI is intentionally minimal: plain, readable, and focused on common sysadmin and library-staff tasks. All key operations use the documented `/api/v1` JSON endpoints, so sites can build their own custom UI, scripts, or automation against the same API instead of customizing the bundled page.
 
 Sign in at `/login` with a local admin/staff account. The global Admin API Key field accepts a bootstrap or stored API key as an optional override for protected actions. The key is kept only in the page runtime and is not stored in browser storage. Resources can still be created, edited, and deleted using a raw JSON editor.
@@ -131,7 +133,7 @@ When the admin UI uses a browser session for unsafe API calls, it sends `X-Odo-C
 
 ## Adding resources
 
-The Resources page defaults to **Basic** mode for browsing, JSON file uploads, and pasted JSON. Validate and preview each resource, review whether it creates or updates an ID, then explicitly confirm and save. Uploads accept up to 20 `.json` files, each containing one resource object of at most 1 MiB. **Advanced** exposes the existing Resource Config Builder and uses the same review workflow before publishing. Resource repositories are a planned placeholder; Odo does not fetch them. See [Adding Resources](docs/resource-how-to.md) for details. After saving, use the integrated Proxy Test in the Resources tab and Diagnostics to check real resource pages. Search, filters, tags, and sorting help manage larger collections.
+The Resources page defaults to **Resource Config Builder**, with a **Raw JSON** toggle and the existing resource list below the editor. Switching modes preserves unsaved values and validation; edits invalidate any previous publish approval. Invalid JSON stays in the raw editor for correction. Validate and preview each resource, review whether it creates or updates an ID, then explicitly confirm and save. Uploads accept up to 20 `.json` files of at most 1 MiB each, containing a single resource object or a non-empty array. Pasted JSON accepts the same formats and size limit. Every entry is validated before saving; invalid entries and duplicate IDs block the whole import. Successful persistence clears the imported JSON; file selection clears after all selected files have been saved. Failed or partially saved imports retain their input and report confirmed saved IDs. Both editors use the same review workflow before publishing. Resource repositories are a planned placeholder; Odo does not fetch them. See [Adding Resources](docs/resource-how-to.md) for details. After saving, use the integrated Proxy Test in the Resources tab and Diagnostics to check real resource pages. Search, filters, tags, and sorting help manage larger collections.
 
 See [Adding Resources in Odo](docs/resource-how-to.md) for a plain-language workflow and examples.
 

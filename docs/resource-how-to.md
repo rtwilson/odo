@@ -27,22 +27,24 @@ Gather the basic information first:
 
 Use a test account or staff account when possible. Keep the first version small, then add domains only when testing shows Odo needs them.
 
-## Basic and Advanced modes
+## Builder and Raw JSON modes
 
-The Resources page opens in **Basic** mode. Resource cards show title, ID, status, entry URL, domains, and tags, with actions to view, edit JSON, export, validate, or test. An updated timestamp is shown when supplied by the API.
+The Resources page opens in **Resource Config Builder** mode, with the resource list below the editor. **New Resource** loads a new draft and focuses Resource ID. Resource cards show title, ID, status, entry URL, domains, and tags, with actions to view, edit JSON, export, validate, or test. An updated timestamp is shown when supplied by the API.
 
-Choose **Advanced** to reveal the field-based Resource Config Builder for troubleshooting, development, or learning the model. Switching modes preserves the JSON draft and builder fields. Odo remembers only the mode in browser local storage; if storage is unavailable, each page load defaults to Basic.
+Choose **Raw JSON** to edit the complete configuration. Switching modes preserves unsaved values, fields not exposed by the builder, and validation results. Editing values invalidates previous validation and publish approval. Invalid JSON remains visible for correction before switching to the builder.
 
 ## Import or update JSON
 
-1. Upload `.json` files or paste one resource JSON object into the editor. Uploads accept up to 20 files at a time, at most 1 MiB each. Each file must contain one object, not a resource array; split list exports into individual objects before importing.
-2. For uploaded files, select **Review JSON** beside a pending resource. Uploading alone does not save anything.
-3. Select **Validate JSON** or **Preview changes** for pasted JSON. Both use the server validator and load the existing resource by ID.
+1. Upload `.json` files or select **Raw JSON** and paste a resource JSON object or a non-empty array into the editor. Uploads accept up to 20 files at a time, at most 1 MiB each. Each file can contain an object or an array; pasted input has the same 1 MiB limit. Arrays are edited in Raw JSON.
+2. For uploaded files, select **Review JSON** beside a pending file. Uploading alone does not save anything.
+3. Select **Validate JSON** or **Preview changes** for pasted JSON. Both validate every entry with the server validator and load existing resources by ID. Invalid entries are reported by entry number; duplicate IDs (including IDs that differ only by surrounding whitespace) block the import.
 4. Review errors, warnings, title, ID, status, URLs, and rule counts. The preview states whether the ID creates a new resource or updates an existing one. It summarizes top-level fields added, removed, or changed and array count changes. Expand the normalized JSON to see what will be saved.
-5. Check the confirmation box, then select **Save as new resource** or **Update existing resource**. Review and publish each uploaded resource individually.
+5. Check the confirmation box, then select **Save as new resource**, **Update existing resource**, or **Save N resources**. Each uploaded file is reviewed and saved separately.
 6. Use **Proxy Test** and **Diagnostics** to check the saved resource.
 
-Validation errors prevent publishing. Editing the draft clears its preview and confirmation. Before saving, Odo checks the current resource again and requires another review if it changed. This check is not an atomic concurrency guarantee: simultaneous writers can still overwrite one another. Conditional writes would require a future API change.
+Validation errors or duplicate IDs prevent any entry in that import from being saved. Editing the draft clears its preview and confirmation. Before saving the first entry, Odo checks every current resource again and requires another review if it changed. This check is not an atomic concurrency guarantee: simultaneous writers can still overwrite one another. Conditional writes would require a future API change.
+
+Successful persistence clears the imported JSON and builder draft. The uploaded file selection clears once every selected file is saved; pending or failed files stay selected. Invalid JSON and failed saves remain editable. Saves use sequential requests, not an atomic batch: if a later request fails, the UI reports confirmed saved IDs and retains the full input. Preview again before retrying; previously saved IDs are reviewed as updates. A list-refresh failure after successful persistence does not restore the cleared input. Edits made during a save are never cleared by its completion.
 
 The UI uses the existing resource validation, read, create, and update APIs. Existing scopes, browser-session CSRF checks, server validation, and create/update audit events apply. Resource create, update, and validation requests have a 1 MiB body limit, including for API clients. The preview confirmation is a UI safeguard; automation can still call the validated write APIs directly.
 
@@ -50,19 +52,18 @@ The UI uses the existing resource validation, read, create, and update APIs. Exi
 
 The UI contains a placeholder only; it does not fetch repository URLs. A future workflow should use approved HTTPS sources, SSRF-safe outbound checks, and bounded file counts and sizes. Candidates must remain pending until server validation, preview, and explicit publication per resource. Private repository credentials and execution of repository code are outside this workflow.
 
-## Quick add with the Advanced builder
+## Quick add with the builder
 
 To create a resource using individual fields, open the Resource Config Builder:
 
 1. Open `/admin`.
-2. Go to **Resources** and select **Advanced**.
+2. Go to **Resources** and select **New Resource**.
 3. Enter a resource ID, title, and entry URL.
 4. Add the main domain from the entry URL.
-5. Leave the default methods and cookie policy enabled.
-6. Select **Generate JSON**.
-7. Select **Validate JSON**.
-8. **Save as Resource** opens the same review workflow. Review the preview, check the confirmation box, and explicitly save or update.
-9. Use the integrated **Proxy Test** area in the Resources tab and **Diagnostics** to test the entry URL and a few real pages.
+5. Review allowed HTTP methods and cookie policy settings.
+6. Select **Validate JSON** to review the draft. Field changes are synchronized automatically; **Generate JSON** also opens the raw editor.
+7. Review the preview, check the confirmation box, and explicitly save or update.
+8. Use the integrated **Proxy Test** area in the Resources tab and **Diagnostics** to test the entry URL and a few real pages.
 
 The built-in admin UI is intentionally simple. Advanced customization, bulk updates, and automation should use the documented JSON APIs, and sites can build their own local tools on top of those endpoints.
 

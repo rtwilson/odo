@@ -100,10 +100,15 @@ func TestChromiumAdminActionFocus(t *testing.T) {
 			{"add-domain", "builder-domains"}, {"add-header-rule", "builder-headers"},
 			{"add-anonymous-rule", "builder-anonymous-rules"}, {"add-rewrite-rule", "builder-rewrite-rules"},
 		} {
+			hadRows := c.evaluate(fmt.Sprintf(`document.querySelector(%q).children.length > 0`, "#"+row.list))
 			activate("#"+row.button, " ")
 			expectFocus("#" + row.list + " .toolbar:last-child input")
 			activate("#"+row.list+" .toolbar:last-child button", "Enter")
-			expectFocus("#" + row.list + " .toolbar:last-child input")
+			if hadRows {
+				expectFocus("#" + row.list + " .toolbar:last-child input")
+			} else {
+				expectFocus("#" + row.button)
+			}
 		}
 		// Rendering a loaded builder must not focus its last generated Host.
 		activate("#detail-load-builder", "Enter")
@@ -165,5 +170,63 @@ func TestChromiumAdminActionFocus(t *testing.T) {
 		t.Fatal("filter rendering stole focus")
 	}
 	activate("#new-resource", "Enter")
-	expectFocus("#new-resource")
+	expectFocus("#builder-id")
+	// The two editor modes share one draft, including fields the builder cannot edit.
+	for _, width := range []int{1440, 375} {
+		c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+		activate("#new-resource", "Enter")
+		expectFocus("#builder-id")
+		if !c.evaluate(`document.querySelector('#resource-raw').hidden && !!(document.querySelector('#resource-advanced').compareDocumentPosition(document.querySelector('#resource-list')) & Node.DOCUMENT_POSITION_FOLLOWING)`) {
+			t.Fatal("new resource did not prioritize the builder above the list")
+		}
+		activate("#resource-mode-basic", "Enter")
+		c.evaluate(`editor.value=JSON.stringify({id:'draft-resource',title:'Draft',status:'disabled',tags:['keep'],description:'keep description',entry_urls:['https://vendor.example/','https://vendor.example/second'],domains:[{host:'first.example',behavior:'proxy',role:'content',reason:'first reason'},{host:'second.example',behavior:'proxy',role:'asset',reason:'second reason'}],cookie_policy:{enabled:true,jar_scope:'resource',allowed_cookie_domains:['vendor.example']},compatibility:{js_shim:false}});editor.dispatchEvent(new Event('input'));window.rawDraft=editor.value;true`)
+		activate("#resource-mode-advanced", "Enter")
+		expectFocus("#builder-id")
+		activate("#resource-mode-basic", "Enter")
+		if !c.evaluate(`editor.value===window.rawDraft`) {
+			t.Fatal("mode switch changed raw draft")
+		}
+		activate("#resource-mode-advanced", "Enter")
+		c.evaluate(`document.querySelector('#builder-title').value='Edited draft';document.querySelector('#builder-title').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#builder-entry-url').value='https://vendor.example/new';document.querySelector('#builder-entry-url').dispatchEvent(new Event('input',{bubbles:true}));true`)
+		activate("#builder-domains .toolbar:first-child button", "Enter")
+		activate("#resource-mode-basic", "Enter")
+		if !c.evaluate(`(() => {const r=JSON.parse(editor.value);return r.title==='Edited draft' && r.status==='disabled' && r.tags[0]==='keep' && r.description==='keep description' && r.entry_urls.length===2 && r.entry_urls[1]==='https://vendor.example/second' && r.domains.length===1 && r.domains[0].reason==='second reason' && r.cookie_policy.jar_scope==='resource' && r.compatibility.js_shim===false;})()`) {
+			t.Logf("draft: %s", c.call("Runtime.evaluate", map[string]any{"expression": "editor.value", "returnByValue": true}))
+			t.Fatal("builder changes lost unexposed fields or row identity")
+		}
+		activate("#preview-resource", "Enter")
+		c.waitFor(`document.querySelector('#resource-preview').textContent.includes('Validation successful')`)
+		c.evaluate(`document.querySelector('#confirm-resource-publish').checked=true;document.querySelector('#confirm-resource-publish').dispatchEvent(new Event('change'));true`)
+		activate("#resource-mode-advanced", "Enter")
+		activate("#resource-mode-basic", "Enter")
+		if !c.evaluate(`!document.querySelector('#save-resource').disabled && document.querySelector('#confirm-resource-publish').checked`) {
+			t.Fatal("mode switch discarded validation or approval")
+		}
+		activate("#resource-mode-advanced", "Enter")
+		activate("#add-anonymous-rule", "Enter")
+		c.evaluate(`document.querySelector('.anon-notes').value='unfinished row';document.querySelector('.anon-notes').dispatchEvent(new Event('input',{bubbles:true}));true`)
+		activate("#resource-mode-basic", "Enter")
+		activate("#resource-mode-advanced", "Enter")
+		if !c.evaluate(`document.querySelector('.anon-notes').value==='unfinished row' && document.querySelector('#save-resource').disabled && !document.querySelector('#confirm-resource-publish').checked`) {
+			t.Fatal("partial row lost or edit failed to invalidate approval")
+		}
+		activate("#resource-mode-basic", "Enter")
+		c.evaluate(`editor.value=JSON.stringify({id:'legacy',name:'Legacy',status:'active',sample_urls:['https://example.com/','https://example.com/second'],domains:[{host:'example.com',match:'exact',action:'proxy',role:'content'}]});editor.dispatchEvent(new Event('input'));true`)
+		activate("#resource-mode-advanced", "Enter")
+		c.evaluate(`document.querySelector('.domain-subdomains').checked=true;document.querySelector('.domain-subdomains').dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#builder-entry-url').value='';document.querySelector('#builder-entry-url').dispatchEvent(new Event('input',{bubbles:true}));true`)
+		activate("#resource-mode-basic", "Enter")
+		if !c.evaluate(`(() => {const r=JSON.parse(editor.value);return r.entry_urls[0]==='' && r.entry_urls[1]==='https://example.com/second' && r.domains[0].include_subdomains && r.domains[0].behavior==='proxy';})()`) {
+			t.Fatal("legacy domain edit or cleared entry URL was lost")
+		}
+		for _, invalid := range []string{`{"id":`, `null`, `[]`, `{"domains":[null]}`} {
+			c.evaluate(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));true`, invalid))
+			activate("#resource-mode-advanced", "Enter")
+			expectFocus("#editor")
+			if !c.evaluate(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-mode-error').textContent.length>0`, invalid)) {
+				t.Fatal("invalid raw draft was discarded or hidden")
+			}
+		}
+	}
+
 }
