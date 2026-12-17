@@ -168,7 +168,7 @@ func TestResourceReviewControlsAreAvailable(t *testing.T) {
 	server.Routes().ServeHTTP(rec, req)
 	for _, want := range []string{
 		`accept=".json,application/json" multiple`, `id="resource-preview"`, `id="confirm-resource-publish" type="checkbox" disabled`,
-		`id="save-resource" disabled`, `id="resource-advanced" hidden`, "Resource repositories — planned", "This will update existing resource:",
+		`id="save-resource" disabled`, `id="resource-advanced"`, "Resource sources", "This will update existing resource:",
 		"This will create a new resource:", "JSON that will be saved", "Domain count", "Warnings", "Errors", "Pending review", "X-Odo-CSRF",
 	} {
 		if !strings.Contains(rec.Body.String(), want) {

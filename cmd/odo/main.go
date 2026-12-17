@@ -23,6 +23,15 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		os.Exit(runSourceCommand(os.Args[1:], os.Stdout, os.Stderr))
+	}
+	checkInterval, err := resourceCheckInterval(os.Getenv("APP_RESOURCE_CHECK_INTERVAL"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
 	appEnv := normalizedAppEnv()
 	addr := env("APP_BIND_ADDR", env("APP_ADDR", ":8080"))
 	dataDir := env("APP_DATA_DIR", defaultDataDir(appEnv))
@@ -107,9 +116,13 @@ func main() {
 	}
 	httpServer := newHTTPServer(server.Routes())
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	sourceChecksDone := make(chan struct{})
+	go func() { defer close(sourceChecksDone); server.RunResourceSourceChecks(ctx, checkInterval) }()
+
 	logger.Info("odo listening", "addr", addr, "app_env", appEnv, "data_dir", dataDir, "db", dbPath, "config_dir", configDir, "proxy_url_mode", proxyURLMode)
 	err = serve(ctx, httpServer, listener, shutdownGrace)
 	stop()
+	<-sourceChecksDone
 	if err != nil {
 		logger.Error("server stopped", "err", err)
 		// Close explicitly: os.Exit skips the deferred closes.
@@ -387,4 +400,15 @@ func bootstrapAdminUser(store *db.Store, logger *slog.Logger) error {
 	}
 	logger.Info("created bootstrap admin user", "username", username)
 	return nil
+}
+
+func resourceCheckInterval(value string) (time.Duration, error) {
+	if value == "" || value == "0" {
+		return 0, nil
+	}
+	interval, err := time.ParseDuration(value)
+	if err != nil || interval < time.Minute || interval > 24*time.Hour {
+		return 0, errors.New("APP_RESOURCE_CHECK_INTERVAL must be 0 (disabled) or a duration from 1m to 24h")
+	}
+	return interval, nil
 }

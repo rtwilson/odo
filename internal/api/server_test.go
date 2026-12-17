@@ -372,24 +372,25 @@ func TestAdminContainsResourceEditorControls(t *testing.T) {
 		t.Fatalf("expected admin to return 200, got %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Dashboard", "Resources", "Config", "Proxy Test", "Diagnostics", "API Keys", "Users", "Auth", "Settings", "Load Resources", "Save Resource", "Delete Resource", "New Resource", "Admin API Key", "optional override mode", "session-summary", "Logout", "data-scopes=\"resources:read resources:write\"", "X-Odo-CSRF", "/api/v1/session/me", "Resource List", "resource-search", "resource-status-filter", "resource-behavior-filter", "resource-complexity-filter", "resource-tag-filter", "resource-sort", "resource-order", "resource-detail", "Raw JSON Editor", "Export Filtered JSON", "card-list", "resource-card", "details", "The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.", "Title", "Main domains", "Tags", "Updated at", "Complexity", "Test Rule", "Open Through Proxy", "Fetch Through Proxy", "Load Missed Rewrites", "matched domain rule", "proxy_url", "Load Access Logs", "Load Proxy Diagnostics", "Load API Keys", "New API Key", "Create API Key", "Rotate Selected Key", "Revoke Selected Key", "Delete Selected Key", "Load Users", "New User", "Create User", "Update User", "Set Password", "Revoke Sessions", "Load SAML Providers", "New SAML Provider", "Save SAML Provider", "Delete SAML Provider", "Open SP Metadata", "Load System Info", "app_env", "public_url", "data_dir", "trust_proxy_headers", "Resource Config Builder", "Start with a title, entry URL, and main domain. Generate and validate JSON before saving. Add additional domains only when testing or diagnostics show they are needed.", "docs/resource-how-to.md", "Add Domain", "Anonymous URL Rules", "Add Anonymous Rule", "Content Rewrite Rules", "Add Rewrite Rule", "rewrite_javascript", "Generate JSON", "Validate JSON", "Save as Resource", "Export JSON"} {
+	for _, want := range []string{"Dashboard", "Resources", "Config", "Proxy Test", "Diagnostics", "API Keys", "Users", "Auth", "Settings", "Load Resources", "Save Resource", "Delete Resource", "New Resource", "Admin API Key", "optional override mode", "session-summary", "Logout", "data-scopes=\"resources:read resources:write\"", "X-Odo-CSRF", "/api/v1/session/me", "Resource List", "resource-search", "resource-status-filter", "resource-behavior-filter", "resource-complexity-filter", "resource-tag-filter", "resource-sort", "resource-order", "resource-detail", "Raw JSON Editor", "Export Filtered JSON", "card-list", "resource-card", "details", "The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.", "Title", "Main domains", "Tags", "Updated at", "Complexity", "Test Rule", "Open Through Proxy", "Fetch Through Proxy", "Load Missed Rewrites", "matched domain rule", "proxy_url", "Load Access Logs", "Load Proxy Diagnostics", "Load API Keys", "New API Key", "Create API Key", "Rotate Selected Key", "Revoke Selected Key", "Delete Selected Key", "Load Users", "New User", "Create User", "Update User", "Set Password", "Revoke Sessions", "Load SAML Providers", "New SAML Provider", "Save SAML Provider", "Delete SAML Provider", "Open SP Metadata", "Load System Info", "app_env", "public_url", "data_dir", "trust_proxy_headers", "Resource Config Builder", "Start with a title, entry URL, and main domain. Validate and review changes before saving. Add additional domains only when testing or diagnostics show they are needed.", "docs/resource-how-to.md", "Add Domain", "Anonymous URL Rules", "Add Anonymous Rule", "Content Rewrite Rules", "Add Rewrite Rule", "rewrite_javascript", "Generate JSON", "Validate JSON", "Save as Resource", "Export JSON"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("expected admin body to contain %q", want)
 		}
 	}
 	for _, want := range []string{
+		`<a href="/resources">Browse Resources</a>`,
 		`User view`,
 		`Deleted users`,
 		`Delete User`,
 		`Restore User`,
 		`Select a user to manage the account.`,
-		`data-resource-mode="basic"`,
-		`id="resource-mode-basic" class="resource-mode-button" aria-pressed="true"`,
+		`data-resource-mode="advanced"`,
+		`id="resource-mode-basic" class="resource-mode-button" aria-pressed="false"`,
 		`id="resource-mode-advanced"`,
-		`id="resource-advanced" hidden`,
+		`id="resource-advanced"`,
 		`id="validate-resource-editor"`,
-		`Advanced mode exposes the structured resource model directly.`,
-		`localStorage.setItem('odo.resources.mode', mode)`,
+		`Switching editors preserves your draft.`,
+		`id="resource-raw" hidden`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("expected resource mode control %q", want)
@@ -468,6 +469,18 @@ func TestAdminPageRequiresAdminLikeSession(t *testing.T) {
 	server.Routes().ServeHTTP(resourceRec, resourceReq)
 	if resourceRec.Code != http.StatusOK || !strings.Contains(resourceRec.Body.String(), "odo admin") {
 		t.Fatalf("expected resource_admin admin UI, got %d body %s", resourceRec.Code, resourceRec.Body.String())
+	}
+	if !strings.Contains(resourceRec.Body.String(), `<a href="/resources">Browse Resources</a>`) {
+		t.Fatal("expected admin link to the existing patron Resources page")
+	}
+
+	// The same admin session can follow the link to the existing catalog.
+	catalogReq := httptest.NewRequest(http.MethodGet, "/resources", nil)
+	catalogReq.AddCookie(resourceCookie)
+	catalogRec := httptest.NewRecorder()
+	server.Routes().ServeHTTP(catalogRec, catalogReq)
+	if catalogRec.Code != http.StatusOK || !strings.Contains(catalogRec.Body.String(), "<h1>Resources</h1>") {
+		t.Fatalf("expected patron Resources page for admin session, got %d", catalogRec.Code)
 	}
 
 	superCookie := loginTestUser(t, server, "super", "correct horse battery", "/admin")

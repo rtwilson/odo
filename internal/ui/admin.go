@@ -29,9 +29,13 @@ func AdminHTML() string {
     .nav-button.active { background: #2c704f; border-color: #3f946a; }
     button.danger { background: #6b2f35; border-color: #9b3f49; }
     button.danger:hover { background: #7d3840; }
-    input { min-width: min(560px, 100%); }
+    button, input, select, textarea { box-sizing: border-box; min-width: 0; max-width: 100%; }
+    .topbar > input { width: min(560px, 100%); }
+    :focus-visible { outline: 2px solid #8cc7ff; outline-offset: 2px; }
+    button, input, select, textarea, [tabindex="-1"] { scroll-margin-block: 12px; }
     label { color: #c5d0db; }
-    .field { display: inline-grid; gap: 4px; }
+    .field { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; max-width: 100%; flex: 1 1 200px; }
+    .field > input, .field > select { width: 100%; }
     textarea { width: 100%; min-height: 340px; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.45; resize: vertical; }
     pre, .list, .table-wrap { overflow: auto; background: #181d22; border: 1px solid #2b3138; border-radius: 8px; padding: 12px; line-height: 1.45; }
     .card-list { display: grid; gap: 12px; }
@@ -58,16 +62,13 @@ func AdminHTML() string {
     footer { margin-top: 2rem; }
     #section-resources .workspace { grid-template-columns: minmax(0, 1fr); }
     #resource-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
-    #section-resources .field { min-width: 0; max-width: 100%; flex: 1 1 200px; }
-    #section-resources input, #section-resources select { min-width: 0; max-width: 100%; box-sizing: border-box; }
     #resource-preview, #resource-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     #resource-preview ul { padding-left: 20px; }
     .validation-error { color: #ffb4b4; }
     .validation-warning { color: #f5d48a; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .resource-mode-button[aria-pressed="false"] { background: #1d242a; border-color: #303943; }
-    #section-resources[data-resource-mode="basic"] .resource-advanced-only { display: none; }
-    @media (max-width: 860px) { .layout, .workspace { grid-template-columns: 1fr; } nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 860px) { .layout, .workspace { grid-template-columns: minmax(0, 1fr); } nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
@@ -75,7 +76,7 @@ func AdminHTML() string {
   <main>
     <header>
       <h1>odo admin</h1>
-      <span class="muted"><a href="/openapi.yaml">OpenAPI spec</a></span>
+      <span class="muted"><a href="/resources">Browse Resources</a> · <a href="/openapi.yaml">OpenAPI spec</a></span>
     </header>
 
     <section class="topbar" aria-label="Global admin controls">
@@ -113,68 +114,28 @@ func AdminHTML() string {
           </div>
         </section>
 
-        <section id="section-resources" class="section" data-resource-mode="basic">
+        <section id="section-resources" class="section" data-resource-mode="advanced">
           <h2>Resources</h2>
           <div class="toolbar" role="group" aria-label="Resource editing mode">
-            <button id="resource-mode-basic" class="resource-mode-button" aria-pressed="true">Basic</button>
-            <button id="resource-mode-advanced" class="resource-mode-button" aria-pressed="false" aria-controls="resource-advanced">Advanced</button>
+            <button id="resource-mode-basic" class="resource-mode-button" aria-pressed="false" aria-controls="resource-raw">Raw JSON</button>
+            <button id="resource-mode-advanced" class="resource-mode-button" aria-pressed="true" aria-controls="resource-advanced">Resource Config Builder</button>
           </div>
-          <p class="muted">Basic mode focuses on resource browsing and JSON editing. Choose Advanced to use the structured resource builder.</p>
+          <p id="resource-mode-error" role="alert"></p>
+          <p class="muted">Use the builder for resource fields and Raw JSON for the complete configuration. Switching editors preserves your draft.</p>
           <div class="toolbar">
             <button id="load">Load Resources</button>
             <button id="new-resource">New Resource</button>
             <button id="delete-resource" class="danger">Delete Resource</button>
             <button id="export-filtered-json">Export Filtered JSON</button>
           </div>
-          <h3>Resource List</h3>
-          <p class="muted">The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.</p>
-          <div class="toolbar">
-            <label class="field">Search resources<input id="resource-search" placeholder="Search title, ID, entry URL, domain, tag, or notes"></label>
-            <label class="field">Status<select id="resource-status-filter"><option value="all">all statuses</option><option value="active">active</option><option value="disabled">disabled</option><option value="inactive">inactive</option></select></label>
-            <label class="field">Rule type<select id="resource-behavior-filter"><option value="all">all rule types</option><option value="proxy">has proxy domains</option><option value="anonymous">has anonymous URL rules</option><option value="rewrite">has content rewrite rules</option><option value="headers">has request header rules</option><option value="cookies">has cookie policy</option></select></label>
-            <label class="field">Complexity<select id="resource-complexity-filter"><option value="all">all complexity</option><option value="simple">simple</option><option value="advanced">advanced</option></select></label>
-            <label class="field">Tag<select id="resource-tag-filter"><option value="all">all tags</option></select></label>
-            <label class="field">Sort by<select id="resource-sort"><option value="title">title</option><option value="id">id</option><option value="status">status</option><option value="updated_at">updated_at</option><option value="domain_count">domain count</option><option value="complexity">complexity</option></select></label>
-            <label class="field">Sort order<select id="resource-order"><option value="asc">asc</option><option value="desc">desc</option></select></label>
-          </div>
-          <div class="workspace">
-            <aside><div id="resource-list" class="card-list">No resources loaded.</div></aside>
-            <div>
-              <div id="resource-detail" class="table-wrap">Select a resource to inspect domains, rules, compatibility, and actions.</div>
-              <h3>Add or import resource</h3>
-              <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
-              <p class="muted">Up to 20 .json files, 1 MiB each. Uploads remain pending review; each resource must be validated and explicitly saved.</p>
-              <div id="resource-file-queue" class="card-list" aria-live="polite"></div>
-              <h3>Raw JSON Editor</h3>
-              <p class="muted">Paste one resource JSON object. Validation shows the normalized JSON and changes before you publish.</p>
-              <textarea id="editor" spellcheck="false" aria-label="Resource JSON editor"></textarea>
-              <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
-              <div id="resource-preview" class="resource-card" aria-live="polite">Validate and preview JSON before saving.</div>
-              <div class="toolbar">
-                <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
-                <button id="save-resource" disabled>Save Resource</button>
-              </div>
-              <details><summary>Resource repositories — planned</summary><p>Future workflow: choose an approved HTTPS source, fetch a bounded set of JSON files with SSRF protection, review and validate each candidate, preview changes, then explicitly publish. No remote fetching or credential storage is available here.</p></details>
-            </div>
-          </div>
-          <h3>Proxy Test</h3>
-          <div class="toolbar">
-            <label class="field">Target URL<input id="url" value="https://www.jstor.org/stable/example"></label>
-            <button id="test">Test Rule</button>
-            <button id="open-proxy">Open Through Proxy</button>
-            <button id="fetch-proxy">Fetch Through Proxy</button>
-            <button id="resource-missed-rewrites">Load Missed Rewrites</button>
-          </div>
-          <p class="muted">Proxy Test shows matched resource ID, matched domain rule, behavior, role, allowed/denied decision, denial reason, proxy_url, and fetch status when available.</p>
-          <div id="resource-test-output" class="table-wrap">Select a resource or enter a target URL to test proxy matching.</div>
-          <div id="resource-advanced" hidden>
+          <div id="resource-advanced">
           <h3>Resource Config Builder</h3>
-          <p class="muted">Advanced mode exposes the structured resource model directly. Use Basic mode for everyday JSON editing.</p>
-          <p class="muted">Start with a title, entry URL, and main domain. Generate and validate JSON before saving. Add additional domains only when testing or diagnostics show they are needed. See docs/resource-how-to.md for the resource how-to guide.</p>
+          <p class="muted">Edit resource fields here, or switch to Raw JSON for the complete configuration.</p>
+          <p class="muted">Start with a title, entry URL, and main domain. Validate and review changes before saving. Add additional domains only when testing or diagnostics show they are needed. See docs/resource-how-to.md for the resource how-to guide.</p>
           <div class="toolbar">
-            <label class="field">Resource ID<input id="builder-id" placeholder="jstor"></label>
-            <label class="field">Title<input id="builder-title" placeholder="JSTOR"></label>
-            <label class="field">Entry URL<input id="builder-entry-url" placeholder="https://www.jstor.org/"></label>
+            <label class="field">Resource ID<input id="builder-id" placeholder="example-resource"></label>
+            <label class="field">Title<input id="builder-title" placeholder="Example Resource"></label>
+            <label class="field">Entry URL<input id="builder-entry-url" placeholder="https://www.example.com/"></label>
           </div>
           <div class="toolbar">
             <label><input type="checkbox" class="builder-method" value="GET" checked> GET</label>
@@ -212,6 +173,50 @@ func AdminHTML() string {
             <button id="load-existing-builder">Load Existing Resource into Builder</button>
           </div>
           </div>
+          <div id="resource-raw" hidden>
+            <h3>Raw JSON Editor</h3>
+            <p class="muted">Paste a resource JSON object or an array. Every entry must pass validation, with no duplicate IDs, before saving.</p>
+            <textarea id="editor" spellcheck="false" aria-label="Resource JSON editor"></textarea>
+          </div>
+          <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
+          <div id="resource-preview" class="resource-card" role="region" aria-label="Resource validation and preview" aria-live="polite">Validate and preview JSON before saving.</div>
+          <div class="toolbar">
+            <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
+            <button id="save-resource" disabled>Save Resource</button>
+          </div>
+          <h3>Resource List</h3>
+          <p class="muted">The built-in admin UI is intentionally simple. Advanced customization and automation should use the documented JSON APIs.</p>
+          <div class="toolbar">
+            <label class="field">Search resources<input id="resource-search" placeholder="Search title, ID, entry URL, domain, tag, or notes"></label>
+            <label class="field">Status<select id="resource-status-filter"><option value="all">all statuses</option><option value="active">active</option><option value="disabled">disabled</option><option value="inactive">inactive</option></select></label>
+            <label class="field">Rule type<select id="resource-behavior-filter"><option value="all">all rule types</option><option value="proxy">has proxy domains</option><option value="anonymous">has anonymous URL rules</option><option value="rewrite">has content rewrite rules</option><option value="headers">has request header rules</option><option value="cookies">has cookie policy</option></select></label>
+            <label class="field">Complexity<select id="resource-complexity-filter"><option value="all">all complexity</option><option value="simple">simple</option><option value="advanced">advanced</option></select></label>
+            <label class="field">Tag<select id="resource-tag-filter"><option value="all">all tags</option></select></label>
+            <label class="field">Sort by<select id="resource-sort"><option value="title">title</option><option value="id">id</option><option value="status">status</option><option value="updated_at">updated_at</option><option value="domain_count">domain count</option><option value="complexity">complexity</option></select></label>
+            <label class="field">Sort order<select id="resource-order"><option value="asc">asc</option><option value="desc">desc</option></select></label>
+          </div>
+          <div class="workspace">
+            <aside><div id="resource-list" class="card-list" role="region" aria-label="Resources">No resources loaded.</div></aside>
+            <div>
+              <div id="resource-detail" class="table-wrap" role="region" aria-label="Resource details">Select a resource to inspect domains, rules, compatibility, and actions.</div>
+              <h3>Add or import resource</h3>
+              <label class="field">Upload resource JSON files<input id="resource-files" type="file" accept=".json,application/json" multiple></label>
+              <p class="muted">Up to 20 .json files, 1 MiB each. Each file may contain a resource object or an array. All entries must pass review before saving; failed input is retained.</p>
+              <div id="resource-file-queue" class="card-list" aria-live="polite"></div>
+              <details><summary>Resource sources</summary><p>Configure multiple local paths or HTTPS JSON URLs under Config → Resource sources. Check for updates, then review staged changes here before publishing.</p></details>
+            </div>
+          </div>
+          <h3>Proxy Test</h3>
+          <div class="toolbar">
+            <label class="field">Target URL<input id="url" value="https://www.jstor.org/stable/example"></label>
+            <button id="test">Test Rule</button>
+            <button id="open-proxy">Open Through Proxy</button>
+            <button id="fetch-proxy">Fetch Through Proxy</button>
+            <button id="resource-missed-rewrites">Load Missed Rewrites</button>
+          </div>
+          <p class="muted">Proxy Test shows matched resource ID, matched domain rule, behavior, role, allowed/denied decision, denial reason, proxy_url, and fetch status when available.</p>
+          <div id="resource-test-output" class="table-wrap">Select a resource or enter a target URL to test proxy matching.</div>
+
         </section>
 
         <section id="section-config" class="section">
@@ -220,6 +225,22 @@ func AdminHTML() string {
             <button id="validate">Validate Config</button>
             <button id="import">Import Config</button>
             <button id="revisions">Load Config Revisions</button>
+          </div>
+          <h3>Resource sources</h3>
+          <p class="muted">Configure server-local JSON files or directories, or public HTTPS URLs serving a resource object or array. Checks validate and stage changes for review; they do not publish or delete live resources.</p>
+          <div id="resource-sources" class="list" role="region" aria-label="Resource sources" tabindex="-1"></div>
+          <div class="toolbar">
+            <button id="load-resource-sources">Load Sources</button>
+            <button id="add-resource-source" disabled>Add Source</button>
+            <button id="save-resource-sources" disabled>Save Sources</button>
+            <button id="check-resource-sources">Check for Updates</button>
+            <button id="resource-source-status">Load Check Status</button>
+          </div>
+          <p class="muted">Save source changes before checking. Editing locations requires an administrator. Local paths are inside the Odo server or container. Directories include immediate .json files only.</p>
+          <p class="muted">Automatic checks are disabled by default. Set APP_RESOURCE_CHECK_INTERVAL on the server to enable staging checks (for example, 15m). Load Check Status to see the latest result and staged revision.</p>
+          <div class="toolbar">
+            <label class="field">Staged revision ID<input id="source-revision-id" type="number" min="1"></label>
+            <button id="review-source-revision">Review Staged Changes</button>
           </div>
         </section>
 
@@ -242,7 +263,7 @@ func AdminHTML() string {
             <button id="revoke-api-key" class="danger">Revoke Selected Key</button>
             <button id="delete-api-key" class="danger">Delete Selected Key</button>
           </div>
-          <div id="api-key-table" class="table-wrap">No API keys loaded.</div>
+          <div id="api-key-table" class="table-wrap" role="region" aria-label="API keys">No API keys loaded.</div>
           <h3>API key JSON</h3>
           <textarea id="api-key-editor" spellcheck="false" aria-label="API key JSON editor"></textarea>
         </section>
@@ -267,7 +288,7 @@ func AdminHTML() string {
             <button id="revoke-user-sessions" class="danger" data-user-write hidden disabled>Revoke Sessions</button>
           </div>
           <div class="workspace">
-            <aside><div id="user-list" class="list">No users loaded.</div></aside>
+            <aside><div id="user-list" class="list" role="region" aria-label="Users">No users loaded.</div></aside>
             <div>
               <textarea id="user-editor" spellcheck="false" aria-label="User JSON editor"></textarea>
               <input id="user-password" type="password" placeholder="New user password" aria-label="New user password">
@@ -288,7 +309,7 @@ func AdminHTML() string {
             <button id="delete-saml-provider" class="danger">Delete SAML Provider</button>
             <button id="open-saml-metadata">Open SP Metadata</button>
           </div>
-          <div id="saml-provider-list" class="list">No SAML providers loaded.</div>
+          <div id="saml-provider-list" class="list" role="region" aria-label="SAML providers">No SAML providers loaded.</div>
           <h3>SAML provider JSON</h3>
           <textarea id="saml-editor" spellcheck="false" aria-label="SAML provider JSON editor"></textarea>
         </section>
@@ -301,7 +322,7 @@ func AdminHTML() string {
             <button id="settings-openapi">OpenAPI spec</button>
           </div>
           <p class="muted">Runtime configuration is controlled by environment variables. Secrets are not displayed here.</p>
-          <div id="system-info" class="table-wrap">System information not loaded.</div>
+          <div id="system-info" class="table-wrap" role="region" aria-label="System information">System information not loaded.</div>
 
           <h3>Access-log patron keys</h3>
           <p class="muted">Access logs never record patron user or session IDs. Each patron appears as a pseudonymous key; this setting decides how long a key stays the same. Longer periods make repeated or automated use easier to spot; shorter ones link less activity together. Changes apply to new log lines only. Re-identifying a key requires the separate <code>logs:reidentify</code> scope and is audited.</p>
@@ -327,11 +348,11 @@ func AdminHTML() string {
             <input id="pseudonym-reason" type="text" minlength="10" maxlength="500" placeholder="Required, recorded in the audit log">
             <button id="save-pseudonym-policy" type="submit">Save key rotation</button>
           </form>
-          <div id="pseudonym-policy-history" class="table-wrap">Key rotation not loaded.</div>
+          <div id="pseudonym-policy-history" class="table-wrap" role="region" aria-label="Key rotation history">Key rotation not loaded.</div>
         </section>
 
-        <h3 class="output-title">Output</h3>
-        <pre id="output">Ready.</pre>
+        <h3 id="output-title" class="output-title">Output</h3>
+        <pre id="output" tabindex="-1" role="region" aria-labelledby="output-title" aria-live="polite">Ready.</pre>
       </div>
     </div>
     <footer><small><a href="/about">Source &amp; license</a></small></footer>
@@ -361,15 +382,14 @@ func AdminHTML() string {
     const builderHeaders = document.querySelector('#builder-headers');
     const builderAnonymousRules = document.querySelector('#builder-anonymous-rules');
     const builderRewriteRules = document.querySelector('#builder-rewrite-rules');
-    function setResourceMode(value, remember = true) {
-      const mode = value === 'advanced' ? 'advanced' : 'basic';
+    function setResourceMode(value) {
+      const mode = value === 'basic' ? 'basic' : 'advanced';
       document.querySelector('#section-resources').dataset.resourceMode = mode;
       document.querySelector('#resource-advanced').hidden = mode !== 'advanced';
+      document.querySelector('#resource-raw').hidden = mode !== 'basic';
       document.querySelector('#resource-mode-basic').setAttribute('aria-pressed', String(mode === 'basic'));
       document.querySelector('#resource-mode-advanced').setAttribute('aria-pressed', String(mode === 'advanced'));
-      if (remember) {
-        try { localStorage.setItem('odo.resources.mode', mode); } catch (_) { /* Browsing still works when storage is blocked. */ }
-      }
+
     }
 
     const resourceJSONLimit = 1024 * 1024;
@@ -377,6 +397,8 @@ func AdminHTML() string {
     let resourcePreviewVersion = 0;
     let resourcePublishBusy = false;
     let resourceUploadVersion = 0;
+    let resourceImportSource = null;
+    let resourceFileImports = [];
 
     function updateResourcePublishControls() {
       const ready = !!resourcePreview && hasScope('resources:write') && !resourcePublishBusy;
@@ -435,6 +457,7 @@ func AdminHTML() string {
     function resourceWorkflowError(err) {
       const body = unwrap(err);
       if (err && err.status === 400 && body && Array.isArray(body.errors)) return body.errors;
+      if (err && err.status === 400 && body && typeof body.error === 'string') return [body.error];
       if (err && err.status >= 500) return ['Unable to complete the request.' + (body && body.request_id ? ' Request ID: ' + body.request_id : '')];
       if (err && err.status === 401) return ['Sign in before managing resources.'];
       if (err && err.status === 403) return ['Resource read/write permissions and a valid session are required.'];
@@ -447,10 +470,35 @@ func AdminHTML() string {
       catch (err) { if (err.status === 404) return null; throw err; }
     }
 
+    function renderResourcePreview(panel, { candidate, before, validation }) {
+      const heading = document.createElement('h4');
+      heading.textContent = before ? 'This will update existing resource: ' + candidate.id : 'This will create a new resource: ' + candidate.id;
+      panel.appendChild(heading);
+      resourcePreviewList(panel, 'Validation successful', [
+        'Title: ' + resourceTitle(candidate), 'ID: ' + candidate.id, 'Status: ' + candidate.status,
+        'Entry URLs: ' + ((candidate.entry_urls || candidate.sample_urls || []).join(', ') || 'none'),
+        'Domains: ' + (candidate.domains || []).length,
+        'Anonymous URL rules: ' + (candidate.anonymous_url_rules || []).length,
+        'Content rewrite rules: ' + (candidate.content_rewrite_rules || []).length,
+        'Request header rules: ' + (candidate.request_header_rules || []).length
+      ]);
+      resourcePreviewList(panel, 'Warnings', validation.warnings && validation.warnings.length ? validation.warnings : ['None.'], 'validation-warning');
+      resourcePreviewList(panel, 'Changes', resourceChangeSummary(before, candidate));
+      const raw = document.createElement('details');
+      const label = document.createElement('summary');
+      label.textContent = 'JSON that will be saved (after server normalization)';
+      const json = document.createElement('pre');
+      json.textContent = JSON.stringify(candidate, null, 2);
+      raw.appendChild(label);
+      raw.appendChild(json);
+      panel.appendChild(raw);
+    }
+
     async function previewResource() {
       invalidateResourcePreview();
       const version = resourcePreviewVersion;
       const draft = editor.value;
+      const source = resourceImportSource;
       const panel = document.querySelector('#resource-preview');
       if (new Blob([draft]).size > resourceJSONLimit) {
         resourcePreviewList(panel, 'Errors', ['Resource JSON must be at most 1 MiB.'], 'validation-error');
@@ -462,56 +510,75 @@ func AdminHTML() string {
         resourcePreviewList(panel, 'Errors', ['Invalid JSON. Check quotes, commas, and brackets.'], 'validation-error');
         return;
       }
-      if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-        resourcePreviewList(panel, 'Errors', ['Provide one resource JSON object, not an array or another JSON value.'], 'validation-error');
+      const batch = Array.isArray(parsed);
+      const values = batch ? parsed : [parsed];
+      if (batch) setResourceMode('basic');
+      if (!values.length) {
+        resourcePreviewList(panel, 'Errors', ['Provide a resource object or a non-empty array of resources.'], 'validation-error');
         return;
       }
       panel.textContent = 'Validating with Odo…';
-      try {
-        const validation = unwrap(await api('/api/v1/resources/validate', { method: 'POST', body: draft }));
-        const candidate = validation.normalized;
-        if (new Blob([JSON.stringify(candidate)]).size > resourceJSONLimit) {
-          if (version !== resourcePreviewVersion || editor.value !== draft) return;
-          panel.textContent = '';
-          resourcePreviewList(panel, 'Errors', ['Normalized resource JSON exceeds 1 MiB. Reduce it before saving.'], 'validation-error');
-          return;
+      const entries = [], errors = [], ids = new Map();
+      for (const [index, value] of values.entries()) {
+        if (version !== resourcePreviewVersion || editor.value !== draft) return;
+        const entryLabel = 'Entry ' + (index + 1);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          errors.push(entryLabel + ': expected a resource object.');
+          continue;
         }
-        const before = await existingResource(candidate.id);
-        if (version !== resourcePreviewVersion || editor.value !== draft) return;
-        panel.textContent = '';
-        const heading = document.createElement('h4');
-        heading.textContent = before ? 'This will update existing resource: ' + candidate.id : 'This will create a new resource: ' + candidate.id;
-        panel.appendChild(heading);
-        resourcePreviewList(panel, 'Validation successful', [
-          'Title: ' + resourceTitle(candidate), 'ID: ' + candidate.id, 'Status: ' + candidate.status,
-          'Entry URLs: ' + ((candidate.entry_urls || candidate.sample_urls || []).join(', ') || 'none'),
-          'Domains: ' + (candidate.domains || []).length,
-          'Anonymous URL rules: ' + (candidate.anonymous_url_rules || []).length,
-          'Content rewrite rules: ' + (candidate.content_rewrite_rules || []).length,
-          'Request header rules: ' + (candidate.request_header_rules || []).length
-        ]);
-        resourcePreviewList(panel, 'Warnings', validation.warnings && validation.warnings.length ? validation.warnings : ['None.'], 'validation-warning');
-        resourcePreviewList(panel, 'Changes', resourceChangeSummary(before, candidate));
-        const raw = document.createElement('details');
-        const label = document.createElement('summary');
-        label.textContent = 'JSON that will be saved (after server normalization)';
-        const json = document.createElement('pre');
-        json.textContent = JSON.stringify(candidate, null, 2);
-        raw.appendChild(label);
-        raw.appendChild(json);
-        panel.appendChild(raw);
-        resourcePreview = { candidate, before, draft, version };
-        document.querySelector('#save-resource').textContent = before ? 'Update existing resource' : 'Save as new resource';
-        updateResourcePublishControls();
-      } catch (err) {
-        if (version !== resourcePreviewVersion || editor.value !== draft) return;
-        panel.textContent = '';
-        resourcePreviewList(panel, 'Errors', resourceWorkflowError(err), 'validation-error');
-        const body = unwrap(err);
-        if (err.status === 400 && body && Array.isArray(body.warnings) && body.warnings.length) {
-          resourcePreviewList(panel, 'Warnings', body.warnings, 'validation-warning');
+        const id = typeof value.id === 'string' ? value.id.trim() : '';
+        if (id) {
+          if (ids.has(id)) errors.push(entryLabel + ': duplicate ID "' + id + '" (also entry ' + ids.get(id) + ').');
+          else ids.set(id, index + 1);
+        }
+        try {
+          const validation = unwrap(await api('/api/v1/resources/validate', { method: 'POST', body: JSON.stringify(value) }));
+          const candidate = validation.normalized;
+          if (new Blob([JSON.stringify(candidate)]).size > resourceJSONLimit) {
+            errors.push(entryLabel + ': normalized resource JSON exceeds 1 MiB.');
+            continue;
+          }
+          const before = await existingResource(candidate.id);
+          entries.push({ candidate, before, validation, index });
+        } catch (err) {
+          for (const error of resourceWorkflowError(err)) errors.push(entryLabel + (id ? ' (' + id + ')' : '') + ': ' + error);
         }
       }
+      if (version !== resourcePreviewVersion || editor.value !== draft) return;
+      panel.textContent = '';
+      if (errors.length) resourcePreviewList(panel, 'Errors — nothing will be saved', errors, 'validation-error');
+      for (const entry of entries) {
+        if (batch) resourcePreviewList(panel, 'Entry ' + (entry.index + 1), [entry.candidate.id]);
+        renderResourcePreview(panel, entry);
+      }
+      if (errors.length) return;
+      resourcePreview = { entries, draft, version, source };
+      document.querySelector('#save-resource').textContent = batch ? 'Save ' + entries.length + ' resources' : entries[0].before ? 'Update existing resource' : 'Save as new resource';
+      updateResourcePublishControls();
+    }
+
+    function clearPersistedImport(preview) {
+      const source = preview.source;
+      if (source && source.version === resourceUploadVersion && source.text === preview.draft) {
+        source.saved = true;
+        source.text = '';
+        source.label.textContent = source.file.name + ' — Saved';
+        source.review.disabled = true;
+        if (resourceFileImports.every(item => item.saved)) {
+          document.querySelector('#resource-files').value = '';
+          document.querySelector('#resource-file-queue').textContent = '';
+          resourceFileImports = [];
+        }
+      }
+      // Never erase a newer draft or another file selected during the save.
+      if (resourcePreview !== preview || editor.value !== preview.draft) return false;
+      invalidateResourcePreview();
+      editor.value = '';
+      loadBuilder({});
+      resourceImportSource = null;
+      selectedResourceId = '';
+      resourceDetail.textContent = 'Select a resource to inspect domains, rules, compatibility, and actions.';
+      return true;
     }
 
     async function publishResource() {
@@ -520,33 +587,39 @@ func AdminHTML() string {
       if (editor.value !== preview.draft) { invalidateResourcePreview(); return; }
       resourcePublishBusy = true;
       updateResourcePublishControls();
-      let saved = false;
+      const saved = [];
+      let completed = false;
       let resultVersion = preview.version;
       try {
-        const current = await existingResource(preview.candidate.id);
-        if (resourcePreview !== preview || editor.value !== preview.draft) return;
-        if (stableResourceJSON(current) !== stableResourceJSON(preview.before)) {
-          await previewResource();
-          const notice = document.createElement('p');
-          notice.textContent = 'The saved resource changed since your preview. Review it again and confirm before saving.';
-          document.querySelector('#resource-preview').prepend(notice);
-          return;
+        // Check every saved definition before the first write, not partway through a batch.
+        for (const entry of preview.entries) {
+          const current = await existingResource(entry.candidate.id);
+          if (resourcePreview !== preview || editor.value !== preview.draft) return;
+          if (stableResourceJSON(current) !== stableResourceJSON(entry.before)) {
+            await previewResource();
+            const notice = document.createElement('p');
+            notice.textContent = 'The saved resource changed since your preview. Review it again and confirm before saving.';
+            document.querySelector('#resource-preview').prepend(notice);
+            return;
+          }
         }
-        const path = preview.before ? '/api/v1/resources/' + encodeURIComponent(preview.candidate.id) : '/api/v1/resources';
-        const result = await api(path, { method: preview.before ? 'PUT' : 'POST', body: JSON.stringify(preview.candidate) });
-        saved = true;
-        if (resourcePreview === preview && editor.value === preview.draft) {
-          setEditor(unwrap(result));
-          resultVersion = resourcePreviewVersion;
-          document.querySelector('#resource-preview').textContent = 'Saved resource: ' + preview.candidate.id;
+        for (const entry of preview.entries) {
+          const path = entry.before ? '/api/v1/resources/' + encodeURIComponent(entry.candidate.id) : '/api/v1/resources';
+          await api(path, { method: entry.before ? 'PUT' : 'POST', body: JSON.stringify(entry.candidate) });
+          saved.push(entry.candidate.id);
         }
+        completed = true;
+        const cleared = clearPersistedImport(preview);
+        if (cleared) resultVersion = resourcePreviewVersion;
+        if (cleared) document.querySelector('#resource-preview').textContent = 'Saved resources: ' + saved.join(', ');
         await loadResources();
       } catch (err) {
-        // Do not overwrite a newer draft's preview with a stale request result.
+        // A failed or partially completed batch retains the entire input for correction/review.
         if (resourcePreviewVersion === resultVersion) {
           invalidateResourcePreview();
           const panel = document.querySelector('#resource-preview');
-          panel.textContent = saved ? 'The resource was saved, but the list could not be refreshed.' : 'Save was not confirmed. Preview again before retrying.';
+          panel.textContent = completed ? 'Resources were saved, but the list could not be refreshed.' : 'Import incomplete. Input retained. Preview again before retrying.';
+          if (saved.length) resourcePreviewList(panel, 'Saved resources', saved);
           resourcePreviewList(panel, 'Errors', resourceWorkflowError(err), 'validation-error');
         }
       } finally {
@@ -557,42 +630,53 @@ func AdminHTML() string {
 
     async function queueResourceFiles(files) {
       const version = ++resourceUploadVersion;
+      resourceFileImports = [];
+      resourceImportSource = null;
       const queue = document.querySelector('#resource-file-queue');
       queue.textContent = '';
       if (files.length > 20) { queue.textContent = 'Select at most 20 JSON files at a time.'; return; }
-      for (const file of files) {
+      // Register every selected file before reading, so an early save cannot clear pending files.
+      resourceFileImports = files.map(file => ({ file, version, saved: false }));
+      for (const source of resourceFileImports) {
+        const file = source.file;
         if (version !== resourceUploadVersion) return;
         const row = document.createElement('div');
         row.className = 'resource-card';
         const label = document.createElement('p');
+        source.label = label;
         label.textContent = file.name;
         row.appendChild(label);
         queue.appendChild(row);
         if (!file.name.toLowerCase().endsWith('.json')) { label.textContent += ' — Only .json files are accepted.'; continue; }
         if (file.size > resourceJSONLimit) { label.textContent += ' — File exceeds 1 MiB.'; continue; }
-        let text, resource;
         try {
-          text = await file.text();
+          source.text = await file.text();
           if (version !== resourceUploadVersion) return;
-          resource = JSON.parse(text);
-          if (!resource || Array.isArray(resource) || typeof resource !== 'object') throw new Error('not an object');
         } catch (_) {
           if (version !== resourceUploadVersion) return;
-          label.textContent += ' — Could not read a resource JSON object.';
+          label.textContent += ' — Could not read file. Select it again to retry.';
           continue;
         }
-        label.textContent += ' — ' + resourceTitle(resource) + ' (ID: ' + (resource.id || 'missing') + ') — Pending review';
+        label.textContent += ' — Pending review';
         const review = document.createElement('button');
+        source.review = review;
         review.textContent = 'Review JSON';
         review.addEventListener('click', async () => {
-          // Merely selecting/uploading a file never writes a resource.
+          // Selecting/uploading a file never writes a resource; malformed input stays editable.
           invalidateResourcePreview();
-          editor.value = text;
+          resourceImportSource = source;
+          editor.value = source.text;
+          setResourceMode('basic');
+          focusArea(document.querySelector('#resource-preview'));
           await previewResource();
-          document.querySelector('#resource-preview').scrollIntoView({ block: 'nearest' });
         });
         row.appendChild(review);
       }
+    }
+
+    function resourceDraftChanged() {
+      if (resourceImportSource) resourceImportSource.text = editor.value;
+      invalidateResourcePreview();
     }
 
     let resources = [];
@@ -656,10 +740,36 @@ func AdminHTML() string {
 
     const show = value => output.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
+    function focusArea(element) {
+      if (!element || !element.isConnected) return;
+      const section = element.closest('.section');
+      if (section) switchSection(section.id.slice('section-'.length));
+      if (element.closest('#resource-advanced')) setResourceMode('advanced');
+      if (element.closest('#resource-raw')) setResourceMode('basic');
+      if (!element.matches('input, select, textarea, button, a[href], [tabindex]')) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
+    }
+
+    async function runOutputAction(action) {
+      show('Loading…');
+      focusArea(output);
+      // Move focus only when the action starts, never when a late response arrives.
+      try { await action(); } catch (err) { show(err); }
+    }
+
+    function removeBuilderRow(row, addButtonID) {
+      const adjacent = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      syncBuilderDraft();
+      focusArea(adjacent ? adjacent.querySelector('input') : document.getElementById(addButtonID));
+    }
+
     function addDomainRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
-      row.innerHTML = '<input class="domain-host" placeholder="host">' +
+      row.resourceValue = value;
+      row.innerHTML = '<input class="domain-host" placeholder="host" aria-label="Host">' +
         '<select class="domain-behavior"><option>proxy</option><option>cookie_domain</option><option>redirect_only</option><option>block</option><option>external_allow</option></select>' +
         '<label><input type="checkbox" class="domain-subdomains"> include subdomains</label>' +
         '<select class="domain-role"><option>content</option><option>asset</option><option>api</option><option>auth</option><option>redirect</option><option>cookie</option><option>unknown</option></select>' +
@@ -667,18 +777,20 @@ func AdminHTML() string {
         '<input class="domain-notes" placeholder="notes">' +
         '<button type="button" class="danger">Remove row</button>';
       row.querySelector('.domain-host').value = value.host || '';
-      row.querySelector('.domain-behavior').value = value.behavior || 'proxy';
+      row.querySelector('.domain-behavior').value = domainBehavior(value);
       row.querySelector('.domain-subdomains').checked = !!value.include_subdomains || value.match === 'subdomain';
       row.querySelector('.domain-role').value = value.role || 'content';
       row.querySelector('.domain-rewrite-js').checked = !!value.rewrite_javascript;
       row.querySelector('.domain-notes').value = value.notes || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-domain'));
       builderDomains.appendChild(row);
+      return row;
     }
 
     function addHeaderRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="header-name" placeholder="Header name">' +
         '<select class="header-action"><option>remove</option><option>preserve</option></select>' +
         '<select class="header-phase"><option>request</option><option>response</option></select>' +
@@ -686,13 +798,15 @@ func AdminHTML() string {
       row.querySelector('.header-name').value = value.name || '';
       row.querySelector('.header-action').value = value.action || 'remove';
       row.querySelector('.header-phase').value = value.phase || 'request';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-header-rule'));
       builderHeaders.appendChild(row);
+      return row;
     }
 
     function addAnonymousRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="anon-pattern" placeholder="https://host/path/*">' +
         '<select class="anon-behavior"><option>allow_public_proxy</option><option>block</option></select>' +
         '<input class="anon-methods" placeholder="GET, HEAD">' +
@@ -702,13 +816,15 @@ func AdminHTML() string {
       row.querySelector('.anon-behavior').value = value.behavior || 'allow_public_proxy';
       row.querySelector('.anon-methods').value = (value.methods || ['GET', 'HEAD']).join(', ');
       row.querySelector('.anon-notes').value = value.notes || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-anonymous-rule'));
       builderAnonymousRules.appendChild(row);
+      return row;
     }
 
     function addRewriteRuleRow(value = {}) {
       const row = document.createElement('div');
       row.className = 'toolbar';
+      row.resourceValue = value;
       row.innerHTML = '<input class="rewrite-types" placeholder="text/html, application/javascript">' +
         '<input class="rewrite-find" placeholder="Find">' +
         '<input class="rewrite-replace" placeholder="Replace">' +
@@ -716,8 +832,9 @@ func AdminHTML() string {
       row.querySelector('.rewrite-types').value = (value.content_types || ['text/html']).join(', ');
       row.querySelector('.rewrite-find').value = value.find || '';
       row.querySelector('.rewrite-replace').value = value.replace || '';
-      row.querySelector('button').addEventListener('click', () => row.remove());
+      row.querySelector('button').addEventListener('click', () => removeBuilderRow(row, 'add-rewrite-rule'));
       builderRewriteRules.appendChild(row);
+      return row;
     }
 
     function switchSection(name) {
@@ -728,7 +845,7 @@ func AdminHTML() string {
     }
 
     for (const button of document.querySelectorAll('.nav-button')) {
-      button.addEventListener('click', () => switchSection(button.dataset.section));
+      button.addEventListener('click', () => focusArea(document.querySelector('#section-' + button.dataset.section + ' h2')));
     }
 
     function adminHeaders(extra = {}, needsAuth = true) {
@@ -775,6 +892,8 @@ func AdminHTML() string {
     }
 
     function applyPermissions() {
+      document.querySelector('#add-resource-source').disabled = !resourceSourcesLoaded || !hasScope('admin');
+      document.querySelector('#save-resource-sources').disabled = !resourceSourcesLoaded || !hasScope('admin');
       for (const button of document.querySelectorAll('.nav-button[data-scopes]')) {
         button.hidden = !hasAnyScope(button.dataset.scopes);
       }
@@ -824,7 +943,9 @@ func AdminHTML() string {
 
     function setEditor(value) {
       invalidateResourcePreview();
+      resourceImportSource = null;
       editor.value = JSON.stringify(value, null, 2);
+      loadBuilder(value);
       selectedResourceId = value.id || '';
       const entry = firstEntryURL(value);
       if (entry) document.querySelector('#url').value = entry;
@@ -975,14 +1096,14 @@ func AdminHTML() string {
       resourceDetail.appendChild(table);
       resourceDetail.appendChild(actions);
       actions.querySelector('#detail-open').addEventListener('click', () => { const entry = firstEntryURL(resource); if (entry) window.open(proxyURL(entry), '_blank', 'noopener'); });
-      actions.querySelector('#detail-test').addEventListener('click', async () => { const entry = firstEntryURL(resource); if (entry) { document.querySelector('#url').value = entry; await testRule(); } });
+      actions.querySelector('#detail-test').addEventListener('click', () => testFirstEntryURL(resource));
       actions.querySelector('#detail-validate').addEventListener('click', async () => validateResource(resource));
-      actions.querySelector('#detail-load-builder').addEventListener('click', () => { loadBuilder(resource); show('Resource loaded into builder.'); });
-      actions.querySelector('#detail-edit-json').addEventListener('click', () => setEditor(resource));
-      actions.querySelector('#detail-export').addEventListener('click', () => downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource));
+      actions.querySelector('#detail-load-builder').addEventListener('click', () => { setEditor(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
+      actions.querySelector('#detail-edit-json').addEventListener('click', () => { setEditor(resource); focusArea(editor); });
+      actions.querySelector('#detail-export').addEventListener('click', () => { downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource); focusArea(output); });
     }
 
-    function buildResourceConfig() {
+    function readBuilderFields() {
       const methods = Array.from(document.querySelectorAll('.builder-method:checked')).map(input => input.value);
       const domains = Array.from(builderDomains.querySelectorAll('.toolbar')).map(row => ({
         host: row.querySelector('.domain-host').value.trim(),
@@ -991,23 +1112,23 @@ func AdminHTML() string {
         role: row.querySelector('.domain-role').value,
         rewrite_javascript: row.querySelector('.domain-rewrite-js').checked,
         notes: row.querySelector('.domain-notes').value.trim()
-      })).filter(domain => domain.host);
+      }));
       const requestHeaderRules = Array.from(builderHeaders.querySelectorAll('.toolbar')).map(row => ({
         name: row.querySelector('.header-name').value.trim(),
         action: row.querySelector('.header-action').value,
         phase: row.querySelector('.header-phase').value
-      })).filter(rule => rule.name);
+      }));
       const anonymousRules = Array.from(builderAnonymousRules.querySelectorAll('.toolbar')).map(row => ({
         pattern: row.querySelector('.anon-pattern').value.trim(),
         behavior: row.querySelector('.anon-behavior').value,
         methods: row.querySelector('.anon-methods').value.split(',').map(value => value.trim()).filter(Boolean),
         notes: row.querySelector('.anon-notes').value.trim()
-      })).filter(rule => rule.pattern);
+      }));
       const rewriteRules = Array.from(builderRewriteRules.querySelectorAll('.toolbar')).map(row => ({
         content_types: row.querySelector('.rewrite-types').value.split(',').map(value => value.trim()).filter(Boolean),
         find: row.querySelector('.rewrite-find').value,
         replace: row.querySelector('.rewrite-replace').value
-      })).filter(rule => rule.find);
+      }));
       const entryURL = document.querySelector('#builder-entry-url').value.trim();
       const cookieDomains = document.querySelector('#builder-cookie-domains').value.split(',').map(value => value.trim()).filter(Boolean);
       return {
@@ -1035,8 +1156,73 @@ func AdminHTML() string {
       };
     }
 
+    // Keep fields not exposed by the builder, and patch only controls the user changed.
+    let builderOriginal = {}, builderBaseline = {}, builderSyncedJSON = '';
+    const builderLists = { domains: builderDomains, request_header_rules: builderHeaders,
+      anonymous_url_rules: builderAnonymousRules, content_rewrite_rules: builderRewriteRules };
+    function changedBuilderFields(original, before, after) {
+      const result = { ...original };
+      for (const [key, value] of Object.entries(after)) {
+        if (stableResourceJSON(value) === stableResourceJSON((before || {})[key])) continue;
+        result[key] = value && typeof value === 'object' && !Array.isArray(value)
+          ? changedBuilderFields((original || {})[key], (before || {})[key], value) : value;
+      }
+      return result;
+    }
+
+    function buildResourceConfig() {
+      const fields = readBuilderFields();
+      const result = changedBuilderFields(builderOriginal, builderBaseline, fields);
+      for (const [key, container] of Object.entries(builderLists)) {
+        if (stableResourceJSON(fields[key]) === stableResourceJSON(builderBaseline[key])) continue;
+        result[key] = Array.from(container.children).map((row, index) => {
+          const value = fields[key][index];
+          const updated = changedBuilderFields(row.resourceValue, row.resourceBaseline, value);
+          // Legacy domain match/action fields must not override an edited checkbox.
+          if (key === 'domains' && value.include_subdomains !== (row.resourceBaseline || {}).include_subdomains) updated.behavior = value.behavior;
+          return updated;
+        });
+      }
+      if (stableResourceJSON(fields.entry_urls) !== stableResourceJSON(builderBaseline.entry_urls)) {
+        result.entry_urls = [fields.entry_urls[0] || '', ...(builderOriginal.entry_urls || builderOriginal.sample_urls || []).slice(1)];
+      }
+      return result;
+    }
+
+    function syncBuilderDraft() {
+      const text = JSON.stringify(buildResourceConfig(), null, 2);
+      if (text !== editor.value) {
+        editor.value = text;
+        resourceDraftChanged();
+      }
+      builderSyncedJSON = editor.value;
+    }
+
+    function chooseResourceMode(mode) {
+      if (mode === 'advanced' && editor.value !== builderSyncedJSON) {
+        const resource = parseJSONEditor(editor, 'resource');
+        if (!resource || typeof resource !== 'object' || Array.isArray(resource)) {
+          document.querySelector('#resource-mode-error').textContent = 'Correct the resource JSON object before switching to the builder.';
+          focusArea(editor);
+          return;
+        }
+        try {
+          for (const key of ['domains', 'request_header_rules', 'anonymous_url_rules', 'content_rewrite_rules']) {
+            if (resource[key] != null && (!Array.isArray(resource[key]) || resource[key].some(row => !row || typeof row !== 'object' || Array.isArray(row)))) throw new Error('Invalid rows');
+          }
+          loadBuilder(resource);
+        } catch (_) {
+          document.querySelector('#resource-mode-error').textContent = 'This JSON cannot be shown in the builder. Correct its field types, then try again.';
+          focusArea(editor);
+          return;
+        }
+      }
+      document.querySelector('#resource-mode-error').textContent = '';
+      setResourceMode(mode);
+      focusArea(document.querySelector(mode === 'advanced' ? '#builder-id' : '#editor'));
+    }
+
     function loadBuilder(resource) {
-      setResourceMode('advanced');
       document.querySelector('#builder-id').value = resource.id || '';
       document.querySelector('#builder-title').value = resource.title || resource.name || '';
       document.querySelector('#builder-entry-url').value = (resource.entry_urls || resource.sample_urls || [''])[0] || '';
@@ -1057,6 +1243,12 @@ func AdminHTML() string {
       document.querySelector('#builder-referer-recovery').checked = compatibility.referer_recovery !== false;
       document.querySelector('#builder-js-shim').checked = compatibility.js_shim !== false;
       document.querySelector('#builder-app-data').checked = compatibility.app_data_recovery !== false;
+      builderOriginal = resource;
+      builderBaseline = readBuilderFields();
+      builderSyncedJSON = editor.value;
+      for (const [key, container] of Object.entries(builderLists)) {
+        Array.from(container.children).forEach((row, index) => { row.resourceBaseline = builderBaseline[key][index]; });
+      }
     }
 
     function parseJSONEditor(textarea, label) {
@@ -1128,26 +1320,26 @@ func AdminHTML() string {
         actions.className = 'resource-actions';
         const select = document.createElement('button');
         select.textContent = 'View';
-        select.addEventListener('click', () => setEditor(resource));
+        select.addEventListener('click', () => { setEditor(resource); focusArea(resourceDetail); });
         const edit = document.createElement('button');
         edit.textContent = 'Edit JSON';
-        edit.addEventListener('click', () => setEditor(resource));
+        edit.addEventListener('click', () => { setEditor(resource); focusArea(editor); });
         const builder = document.createElement('button');
         builder.textContent = 'Load into Builder';
         builder.className = 'resource-advanced-only';
-        builder.addEventListener('click', () => { setEditor(resource); loadBuilder(resource); show('Resource loaded into builder.'); });
+        builder.addEventListener('click', () => { setEditor(resource); loadBuilder(resource); show('Resource loaded into builder.'); focusArea(document.querySelector('#builder-id')); });
         const validate = document.createElement('button');
         validate.textContent = 'Validate';
         validate.addEventListener('click', () => validateResource(resource));
         const test = document.createElement('button');
         test.textContent = 'Test';
-        test.addEventListener('click', async () => { setEditor(resource); const entry = firstEntryURL(resource); if (entry) document.querySelector('#url').value = entry; await testRule(); });
+        test.addEventListener('click', () => { setEditor(resource); testFirstEntryURL(resource); });
         const open = document.createElement('button');
         open.textContent = 'Open';
         open.addEventListener('click', () => { const entry = firstEntryURL(resource); if (entry) window.open(proxyURL(entry), '_blank', 'noopener'); });
         const exportButton = document.createElement('button');
         exportButton.textContent = 'Export JSON';
-        exportButton.addEventListener('click', () => downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource));
+        exportButton.addEventListener('click', () => { downloadJSON('resource-' + (resource.id || 'selected') + '.json', resource); focusArea(output); });
         const del = document.createElement('button');
         del.textContent = 'Delete';
         del.className = 'danger';
@@ -1160,7 +1352,6 @@ func AdminHTML() string {
         card.appendChild(actions);
         resourceList.appendChild(card);
       }
-      if (!selectedResourceId && items[0]) setEditor(items[0]);
     }
 
     function selectAPIKey(key) {
@@ -1197,7 +1388,7 @@ func AdminHTML() string {
         const select = document.createElement('button');
         select.className = 'api-key-row' + (key.id === selectedAPIKeyId ? ' active' : '');
         select.textContent = key.id === selectedAPIKeyId ? 'Selected' : 'Select';
-        select.addEventListener('click', () => selectAPIKey(key));
+        select.addEventListener('click', () => { selectAPIKey(key); focusArea(apiKeyEditor); });
         selectCell.appendChild(select);
         row.appendChild(selectCell);
         for (const column of columns) {
@@ -1243,7 +1434,7 @@ func AdminHTML() string {
         const button = document.createElement('button');
         button.className = 'user-row' + (user.id === selectedUserId ? ' active' : '');
         button.textContent = user.username + ' - ' + user.status + ' - ' + (user.roles || []).join(', ');
-        button.addEventListener('click', () => selectUser(user));
+        button.addEventListener('click', () => { selectUser(user); focusArea(userEditor); });
         userList.appendChild(button);
       }
     }
@@ -1333,7 +1524,7 @@ func AdminHTML() string {
         const button = document.createElement('button');
         button.className = 'resource-item' + (provider.id === selectedSAMLProviderId ? ' active' : '');
         button.textContent = provider.id + ' - ' + provider.name + ' (' + provider.status + ')';
-        button.addEventListener('click', () => setSAMLEditor(provider));
+        button.addEventListener('click', () => { setSAMLEditor(provider); focusArea(samlEditor); });
         samlProviderList.appendChild(button);
       }
     }
@@ -1376,8 +1567,8 @@ func AdminHTML() string {
 
     async function validateResource(resource) {
       setEditor(resource);
+      focusArea(document.querySelector('#resource-preview'));
       await previewResource();
-      document.querySelector('#resource-preview').scrollIntoView({ block: 'nearest' });
     }
 
     function downloadJSON(filename, value) {
@@ -1389,6 +1580,15 @@ func AdminHTML() string {
       link.click();
       URL.revokeObjectURL(link.href);
       show(json);
+    }
+
+    function testFirstEntryURL(resource) {
+      return runOutputAction(async () => {
+        const entry = firstEntryURL(resource);
+        if (!entry) { show({ error: 'This resource has no entry URL to test.' }); return; }
+        document.querySelector('#url').value = entry;
+        await testRule();
+      });
     }
 
     async function testRule() {
@@ -1414,6 +1614,66 @@ func AdminHTML() string {
       resourceTestOutput.textContent = JSON.stringify(enriched, null, 2);
       show({ ...result, body: enriched });
     }
+
+    let resourceSourcesLoaded = false;
+    function addResourceSource(source = {}) {
+      const row = document.createElement('div');
+      row.className = 'toolbar';
+      row.innerHTML = '<label class="field">Name<input class="source-name" placeholder="Library resources"></label><label class="field">Location<input class="source-location" placeholder="/etc/odo/resources or https://example.org/resources.json"></label><button type="button">Remove Source</button>';
+      row.querySelector('.source-name').value = source.name || '';
+      row.querySelector('.source-location').value = source.location || '';
+      row.querySelector('button').addEventListener('click', () => {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        focusArea(next ? next.querySelector('input') : document.querySelector('#add-resource-source'));
+      });
+      document.querySelector('#resource-sources').appendChild(row);
+      return row;
+    }
+
+    document.querySelector('#add-resource-source').addEventListener('click', () => focusArea(addResourceSource().querySelector('input')));
+    document.querySelector('#load-resource-sources').addEventListener('click', async () => {
+      const panel = document.querySelector('#resource-sources');
+      focusArea(panel);
+      try {
+        const data = unwrap(await api('/api/v1/config/resource-sources'));
+        panel.textContent = '';
+        for (const source of data.sources) addResourceSource(source);
+        resourceSourcesLoaded = true;
+        applyPermissions();
+      } catch (err) { show(err); }
+    });
+    document.querySelector('#save-resource-sources').addEventListener('click', () => runOutputAction(async () => {
+      const sources = Array.from(document.querySelector('#resource-sources').children).map(row => ({
+        name: row.querySelector('.source-name').value.trim(), location: row.querySelector('.source-location').value.trim()
+      }));
+      show(await api('/api/v1/config/resource-sources', { method: 'PUT', body: JSON.stringify({ sources }) }));
+    }));
+    document.querySelector('#check-resource-sources').addEventListener('click', () => runOutputAction(async () => {
+      const data = unwrap(await api('/api/v1/config/resource-sources/check', { method: 'POST' }));
+      document.querySelector('#source-revision-id').value = data.revision_id || '';
+      show(data);
+    }));
+    document.querySelector('#resource-source-status').addEventListener('click', () => runOutputAction(async () => {
+      const data = unwrap(await api('/api/v1/config/resource-sources/status'));
+      document.querySelector('#source-revision-id').value = data.last_check?.revision_id || '';
+      show(data);
+    }));
+    document.querySelector('#review-source-revision').addEventListener('click', async () => {
+      const id = document.querySelector('#source-revision-id').value;
+      if (!/^[1-9][0-9]*$/.test(id)) { show({ error: 'Choose a staged revision ID from a check or Config Revisions.' }); focusArea(output); return; }
+      const draft = editor.value, version = resourcePreviewVersion;
+      setResourceMode('basic');
+      focusArea(editor);
+      try {
+        const revision = unwrap(await api('/api/v1/config/revisions/' + id));
+        if (editor.value !== draft || resourcePreviewVersion !== version) return;
+        if (revision.source !== 'resource-sources' || revision.status !== 'staged') throw { error: 'Choose a staged resource source revision.' };
+        resourceImportSource = null;
+        editor.value = revision.config_json;
+        await previewResource();
+      } catch (err) { show(err); }
+    });
 
     async function loadConfigRevisions() {
       show(await api('/api/v1/config/revisions'));
@@ -1467,20 +1727,20 @@ func AdminHTML() string {
     document.querySelector('#dash-revisions').addEventListener('click', async () => { switchSection('config'); try { await loadConfigRevisions(); } catch (err) { show(err); } });
     document.querySelector('#dash-access-logs').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadAccessLogs(); } catch (err) { show(err); } });
     document.querySelector('#dash-proxy-diagnostics').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadProxyDiagnostics(); } catch (err) { show(err); } });
-    document.querySelector('#dash-missed-rewrites').addEventListener('click', async () => { switchSection('diagnostics'); try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#dash-missed-rewrites').addEventListener('click', () => { switchSection('diagnostics'); runOutputAction(loadMissedRewrites); });
     document.querySelector('#dash-api-keys').addEventListener('click', async () => { switchSection('api-keys'); try { await loadAPIKeys(); } catch (err) { show(err); } });
     document.querySelector('#dash-users').addEventListener('click', async () => { switchSection('users'); try { await loadUsers(); } catch (err) { show(err); } });
 
-    document.querySelector('#resource-mode-basic').addEventListener('click', () => setResourceMode('basic'));
-    document.querySelector('#resource-mode-advanced').addEventListener('click', () => setResourceMode('advanced'));
+    document.querySelector('#resource-mode-basic').addEventListener('click', () => chooseResourceMode('basic'));
+    document.querySelector('#resource-mode-advanced').addEventListener('click', () => chooseResourceMode('advanced'));
     document.querySelector('#validate-resource-editor').addEventListener('click', previewResource);
     document.querySelector('#preview-resource').addEventListener('click', previewResource);
     document.querySelector('#confirm-resource-publish').addEventListener('change', updateResourcePublishControls);
-    document.querySelector('#editor').addEventListener('input', invalidateResourcePreview);
+    document.querySelector('#editor').addEventListener('input', resourceDraftChanged);
     document.querySelector('#resource-files').addEventListener('change', event => queueResourceFiles(Array.from(event.target.files)));
 
     document.querySelector('#load').addEventListener('click', async () => { try { await loadResources(); } catch (err) { show(err); } });
-    document.querySelector('#new-resource').addEventListener('click', () => { setEditor(template); show('New resource template loaded.'); });
+    document.querySelector('#new-resource').addEventListener('click', () => { setEditor(template); setResourceMode('advanced'); document.querySelector('#resource-mode-error').textContent = ''; show('New resource template loaded.'); focusArea(document.querySelector('#builder-id')); });
     document.querySelector('#save-resource').addEventListener('click', publishResource);
     document.querySelector('#delete-resource').addEventListener('click', async () => {
       const resource = parseJSONEditor(editor, 'resource');
@@ -1495,21 +1755,22 @@ func AdminHTML() string {
         await loadResources();
       } catch (err) { show(err); }
     });
-    document.querySelector('#add-domain').addEventListener('click', () => addDomainRow());
-    document.querySelector('#add-anonymous-rule').addEventListener('click', () => addAnonymousRuleRow());
-    document.querySelector('#add-header-rule').addEventListener('click', () => addHeaderRuleRow());
-    document.querySelector('#add-rewrite-rule').addEventListener('click', () => addRewriteRuleRow());
+    document.querySelector('#add-domain').addEventListener('click', () => focusArea(addDomainRow().querySelector('.domain-host')));
+    document.querySelector('#add-anonymous-rule').addEventListener('click', () => focusArea(addAnonymousRuleRow().querySelector('input')));
+    document.querySelector('#add-header-rule').addEventListener('click', () => focusArea(addHeaderRuleRow().querySelector('input')));
+    document.querySelector('#add-rewrite-rule').addEventListener('click', () => focusArea(addRewriteRuleRow().querySelector('input')));
     document.querySelector('#generate-json').addEventListener('click', () => {
-      const resource = buildResourceConfig();
-      setEditor(resource);
-      show(resource);
+      syncBuilderDraft();
+      show(buildResourceConfig());
     });
     document.querySelector('#validate-json').addEventListener('click', async () => {
-      const resource = parseJSONEditor(editor, 'resource');
-      if (resource) await validateResource(resource);
+      focusArea(document.querySelector('#resource-preview'));
+      await previewResource();
     });
     document.querySelector('#save-builder-resource').addEventListener('click', async () => {
-      await validateResource(buildResourceConfig());
+      syncBuilderDraft();
+      focusArea(document.querySelector('#resource-preview'));
+      await previewResource();
     });
     document.querySelector('#export-json').addEventListener('click', () => {
       const resource = parseJSONEditor(editor, 'resource') || buildResourceConfig();
@@ -1517,27 +1778,24 @@ func AdminHTML() string {
     });
     document.querySelector('#load-existing-builder').addEventListener('click', () => {
       const resource = parseJSONEditor(editor, 'resource');
-      if (!resource) return;
+      if (!resource) { focusArea(output); return; }
       loadBuilder(resource);
       show('Resource loaded into builder.');
+      focusArea(document.querySelector('#builder-id'));
     });
 
     document.querySelector('#validate').addEventListener('click', async () => { try { show(await api('/api/v1/config/validate', { method: 'POST' })); } catch (err) { show(err); } });
     document.querySelector('#import').addEventListener('click', async () => { try { show(await api('/api/v1/config/import', { method: 'POST' })); } catch (err) { show(err); } });
     document.querySelector('#revisions').addEventListener('click', async () => { try { await loadConfigRevisions(); } catch (err) { show(err); } });
 
-    document.querySelector('#test').addEventListener('click', async () => {
-      try { await testRule(); } catch (err) { show(err); }
-    });
+    document.querySelector('#test').addEventListener('click', () => runOutputAction(testRule));
     document.querySelector('#open-proxy').addEventListener('click', () => {
       const target = document.querySelector('#url').value.trim();
       if (!target) { show({ error: 'target URL is required' }); return; }
       try { window.open(proxyURL(target), '_blank', 'noopener'); } catch (err) { show({ error: 'target URL is invalid', detail: err.message }); }
     });
-    document.querySelector('#fetch-proxy').addEventListener('click', async () => {
-      try { await fetchThroughProxy(); } catch (err) { show(err); }
-    });
-    document.querySelector('#resource-missed-rewrites').addEventListener('click', async () => { try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#fetch-proxy').addEventListener('click', () => runOutputAction(fetchThroughProxy));
+    document.querySelector('#resource-missed-rewrites').addEventListener('click', () => runOutputAction(loadMissedRewrites));
     document.querySelector('#export-filtered-json').addEventListener('click', () => downloadJSON('resources-export.json', filteredResources()));
     for (const control of [resourceSearch, resourceStatusFilter, resourceBehaviorFilter, resourceComplexityFilter, resourceTagFilter, resourceSort, resourceOrder]) {
       control.addEventListener('input', renderResources);
@@ -1546,7 +1804,7 @@ func AdminHTML() string {
 
     document.querySelector('#access-logs').addEventListener('click', async () => { try { await loadAccessLogs(); } catch (err) { show(err); } });
     document.querySelector('#proxy-diagnostics').addEventListener('click', async () => { try { await loadProxyDiagnostics(); } catch (err) { show(err); } });
-    document.querySelector('#missed-rewrites').addEventListener('click', async () => { try { await loadMissedRewrites(); } catch (err) { show(err); } });
+    document.querySelector('#missed-rewrites').addEventListener('click', () => runOutputAction(loadMissedRewrites));
 
     document.querySelector('#load-api-keys').addEventListener('click', async () => { try { await loadAPIKeys(); } catch (err) { show(err); } });
     document.querySelector('#new-api-key').addEventListener('click', () => {
@@ -1724,6 +1982,7 @@ func AdminHTML() string {
         payload.count = Number(document.querySelector('#pseudonym-count').value);
       }
       if (!confirm('Change access-log key rotation to: ' + describePseudonymPolicy(payload) + '?')) return;
+      focusArea(output);
       try {
         show(await api('/api/v1/settings/log-pseudonymization', { method: 'PUT', body: JSON.stringify(payload) }));
         document.querySelector('#pseudonym-reason').value = '';
@@ -1758,12 +2017,42 @@ func AdminHTML() string {
     });
     document.querySelector('#open-saml-metadata').addEventListener('click', () => window.open('/auth/saml/metadata', '_blank', 'noopener'));
 
-    try { setResourceMode(localStorage.getItem('odo.resources.mode'), false); } catch (_) { setResourceMode('basic', false); }
+    // Keep destinations explicit. These listeners run after the action starts,
+    // so selecting an option moves focus once; later data refreshes do not.
+    const actionFocusTargets = {
+      '#output': ['dash-health', 'dash-revisions', 'dash-access-logs', 'dash-proxy-diagnostics',
+        'delete-resource', 'export-json', 'export-filtered-json', 'validate', 'import', 'revisions',
+        'access-logs', 'proxy-diagnostics', 'create-api-key', 'rotate-api-key', 'revoke-api-key',
+        'delete-api-key', 'create-user', 'update-user', 'set-user-password', 'disable-user',
+        'enable-user', 'lock-user', 'unlock-user', 'revoke-user-sessions', 'delete-user',
+        'restore-user', 'settings-health', 'save-saml-provider', 'delete-saml-provider'],
+      '#resource-list': ['dash-resources', 'load'],
+      '#resource-preview': ['validate-resource-editor', 'preview-resource', 'save-resource'],
+      '#editor': ['generate-json'],
+      '#api-key-table': ['dash-api-keys', 'load-api-keys'],
+      '#api-key-editor': ['new-api-key'],
+      '#user-list': ['dash-users', 'load-users'],
+      '#user-editor': ['new-user'],
+      '#saml-provider-list': ['load-saml-providers'],
+      '#saml-editor': ['new-saml-provider'],
+      '#system-info': ['settings-system'],
+      '#pseudonym-policy-history': ['load-pseudonym-policy']
+    };
+    for (const [selector, ids] of Object.entries(actionFocusTargets)) {
+      for (const id of ids) {
+        document.getElementById(id).addEventListener('click', () => focusArea(document.querySelector(selector)));
+      }
+    }
 
-    addDomainRow();
-    addHeaderRuleRow({ name: 'X-Requested-With', action: 'remove', phase: 'request' });
-    addAnonymousRuleRow();
-    addRewriteRuleRow();
+    setResourceMode('advanced');
+    const builderPanel = document.querySelector('#resource-advanced');
+    builderPanel.addEventListener('input', syncBuilderDraft);
+    builderPanel.addEventListener('change', syncBuilderDraft);
+    builderPanel.addEventListener('click', event => {
+      if (event.target.closest('#add-domain, #add-header-rule, #add-anonymous-rule, #add-rewrite-rule')) syncBuilderDraft();
+    });
+
+    setEditor(template);
     loadSession();
   </script>
 </body>

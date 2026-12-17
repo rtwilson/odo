@@ -1,8 +1,8 @@
 # Odo — Coding Agent Instructions
 
 ## Personal preference check-in
-- Current working preferences confirmed unchanged: 2026-10-23.
-- Next check-in due: 2026-11-23 (America/New_York).
+- Current working preferences confirmed unchanged: 2026-12-15.
+- Next check-in due: 2027-01-15 (America/New_York).
 
 ## Project purpose
 Odo is an open-source, API-first library access middleware/proxy.
@@ -71,6 +71,19 @@ Run where applicable:
 - go mod verify
 
 Report commands that could not be run.
+
+## Local container testing
+- After each application improvement, build the current checkout and start a
+  local test container before pausing for user review.
+- Use image `localhost/odo:issue<N>-test` and container `odo-issue<N>-test`
+  for issue work (for example, `localhost/odo:issue20-test` and
+  `odo-issue20-test`). When there is no issue number, use a short descriptive
+  task name in place of `issue<N>`.
+- Bind the test service to localhost, provide test login details and the URL,
+  and verify health, login, and the relevant improvement where applicable.
+- When old related test containers or images accumulate, offer to remove them.
+  Identify the proposed cleanup and wait for approval before deleting them;
+  preserve unrelated containers, images, and persistent data.
 
 ## Final response
 Summarize:
