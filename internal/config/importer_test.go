@@ -383,3 +383,35 @@ func containsError(errors []string, want string) bool {
 	}
 	return false
 }
+
+func TestImportResourcesPreservesCatalogVisibility(t *testing.T) {
+	configDir := t.TempDir()
+	dir := filepath.Join(configDir, "resources")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "catalog.json")
+	payload := `{"id":"catalog","title":"Catalog","show_in_catalog":false,"domains":[{"host":"example.org"}]}`
+	if err := os.WriteFile(path, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store := openTempStore(t)
+	defer store.Close()
+	for i := 0; i < 2; i++ {
+		results, err := ImportResources(store, configDir)
+		if err != nil || len(results) != 1 || !results[0].Imported {
+			t.Fatalf("import failed: %v %v", results, err)
+		}
+		item, found, err := store.GetResource("catalog")
+		if err != nil || !found || item.ShowInCatalog == nil || *item.ShowInCatalog {
+			t.Fatal("file import lost visibility")
+		}
+		exported, err := json.Marshal(item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, exported, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

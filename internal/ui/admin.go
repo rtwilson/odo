@@ -138,6 +138,8 @@ func AdminHTML() string {
             <label class="field">Title<input id="builder-title" placeholder="Example Resource"></label>
             <label class="field">Entry URL<input id="builder-entry-url" placeholder="https://www.example.com/"></label>
           </div>
+          <label><input id="builder-show-in-catalog" type="checkbox" checked aria-describedby="builder-catalog-help"> Show in resource catalog</label>
+          <p id="builder-catalog-help" class="muted">Show this resource in the patron resource catalog. Unchecking hides it from the catalog; direct URLs still work when authentication and resource rules allow access.</p>
           <div class="toolbar">
             <label><input type="checkbox" class="builder-method" value="GET" checked> GET</label>
             <label><input type="checkbox" class="builder-method" value="HEAD" checked> HEAD</label>
@@ -1155,6 +1157,7 @@ func AdminHTML() string {
       return {
         id: document.querySelector('#builder-id').value.trim(),
         title: document.querySelector('#builder-title').value.trim(),
+        show_in_catalog: document.querySelector('#builder-show-in-catalog').checked,
         status: 'active',
         tags: [],
         entry_urls: entryURL ? [entryURL] : [],
@@ -1246,6 +1249,7 @@ func AdminHTML() string {
     function loadBuilder(resource) {
       document.querySelector('#builder-id').value = resource.id || '';
       document.querySelector('#builder-title').value = resource.title || resource.name || '';
+      document.querySelector('#builder-show-in-catalog').checked = resource.show_in_catalog !== false;
       document.querySelector('#builder-entry-url').value = (resource.entry_urls || resource.sample_urls || [''])[0] || '';
       const methods = new Set(resource.http_methods || ['GET', 'HEAD', 'POST']);
       for (const input of document.querySelectorAll('.builder-method')) input.checked = methods.has(input.value);

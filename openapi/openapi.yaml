@@ -1632,6 +1632,10 @@ components:
         title:
           type: string
           examples: [JSTOR]
+        show_in_catalog:
+          type: boolean
+          default: true
+          description: Whether this resource appears in the patron catalog. False does not disable direct access, proxy rules, or authorized administration.
         status:
           type: string
           enum: [active, disabled, inactive]
