@@ -64,6 +64,7 @@ func AdminHTML() string {
     #resource-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
     #resource-preview, #resource-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     #resource-preview ul { padding-left: 20px; }
+    #resource-review-navigation { position: sticky; top: 12px; z-index: 1; padding: 10px; background: #181d22; border: 1px solid #39414b; border-radius: 6px; white-space: normal; }
     .validation-error { color: #ffb4b4; }
     .validation-warning { color: #f5d48a; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -180,6 +181,7 @@ func AdminHTML() string {
           </div>
           <div class="toolbar"><button id="validate-resource-editor">Validate JSON</button><button id="preview-resource">Preview changes</button></div>
           <div id="resource-preview" class="resource-card" role="region" aria-label="Resource validation and preview" aria-live="polite">Validate and preview JSON before saving.</div>
+          <h3 id="resource-review-heading" tabindex="-1">Review &amp; Save</h3>
           <div class="toolbar">
             <label><input id="confirm-resource-publish" type="checkbox" disabled> I reviewed the changes and want to publish this resource.</label>
             <button id="save-resource" disabled>Save Resource</button>
@@ -404,6 +406,8 @@ func AdminHTML() string {
       const ready = !!resourcePreview && hasScope('resources:write') && !resourcePublishBusy;
       document.querySelector('#confirm-resource-publish').disabled = !ready;
       document.querySelector('#save-resource').disabled = !ready || !document.querySelector('#confirm-resource-publish').checked;
+      const navigation = document.querySelector('#resource-review-navigation');
+      if (navigation) navigation.hidden = !ready;
     }
 
     function invalidateResourcePreview() {
@@ -547,6 +551,23 @@ func AdminHTML() string {
       if (version !== resourcePreviewVersion || editor.value !== draft) return;
       panel.textContent = '';
       if (errors.length) resourcePreviewList(panel, 'Errors — nothing will be saved', errors, 'validation-error');
+      if (!errors.length && batch) {
+        const navigation = document.createElement('div');
+        navigation.id = 'resource-review-navigation';
+        navigation.hidden = true;
+        const summary = document.createElement('p');
+        summary.textContent = 'Validation successful for all ' + entries.length + ' resources. Review the details below before approving.';
+        const button = document.createElement('button');
+        button.id = 'go-to-resource-review';
+        button.type = 'button';
+        button.textContent = 'Go to Review & Save';
+        button.addEventListener('click', () => {
+          if (!resourcePreview || document.querySelector('#confirm-resource-publish').disabled) return;
+          focusArea(document.querySelector('#resource-review-heading'));
+        });
+        navigation.append(summary, button);
+        panel.appendChild(navigation);
+      }
       for (const entry of entries) {
         if (batch) resourcePreviewList(panel, 'Entry ' + (entry.index + 1), [entry.candidate.id]);
         renderResourcePreview(panel, entry);

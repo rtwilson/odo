@@ -95,6 +95,41 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 			t.Fatalf("resource %s persisted=%v want=%v: %v", id, found, want, err)
 		}
 	}
+	check(`document.querySelector('#go-to-resource-review')===null`, "navigation offered before validation")
+	for _, method := range []string{"paste", "upload"} {
+		t.Run("large array navigation "+method, func(t *testing.T) {
+			writes.Store(0)
+			items := make([]string, 200)
+			for i := range items {
+				items[i] = resource(fmt.Sprintf("navigation-%d", i))
+			}
+			payload := "[" + strings.Join(items, ",") + "]"
+			if method == "upload" {
+				upload(payload)
+			} else {
+				run(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));document.querySelector('#validate-resource-editor').click()`, payload))
+				check(`document.querySelector('#go-to-resource-review')===null`, "navigation offered during validation")
+				c.waitFor(`resourcePreview!==null`)
+			}
+			check(`document.activeElement.id==='resource-preview'`, "validation completion moved focus")
+			for _, width := range []int{1440, 375} {
+				c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+				run(`const panel=document.querySelector('#resource-preview');window.scrollTo(0,scrollY+panel.getBoundingClientRect().top+panel.offsetHeight/2)`)
+				check(`(() => {const b=document.querySelector('#go-to-resource-review');const r=b.getBoundingClientRect();return !b.closest('[hidden]') && r.top>=0 && r.bottom<innerHeight && r.left>=0 && r.right<=innerWidth && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b})()`, "navigation not visible midway through large results")
+				run(`document.querySelector('#go-to-resource-review').focus({preventScroll:true})`)
+				for _, event := range []string{"keyDown", "keyUp"} {
+					c.call("Input.dispatchKeyEvent", map[string]any{"type": event, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+				}
+				check(`(() => {const h=document.querySelector('#resource-review-heading');const r=h.getBoundingClientRect();return document.activeElement===h && h.tabIndex===-1 && r.top>=0 && r.bottom<innerHeight})()`, "navigation did not scroll and focus review heading")
+				check(`!document.querySelector('#confirm-resource-publish').checked && document.querySelector('#save-resource').disabled`, "navigation approved submission")
+			}
+			if writes.Load() != 0 {
+				t.Fatal("navigation submitted resources")
+			}
+			run(`editor.value+=' ';editor.dispatchEvent(new Event('input'))`)
+			check(`document.querySelector('#go-to-resource-review')===null`, "editing left stale navigation")
+		})
+	}
 	for _, tc := range []struct {
 		name, payload, want string
 		validated           int32
@@ -109,7 +144,7 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 			validations.Store(0)
 			writes.Store(0)
 			upload(tc.payload)
-			check(`document.querySelector('#save-resource').disabled && resourcePreview===null`, "invalid batch enabled save")
+			check(`document.querySelector('#save-resource').disabled && resourcePreview===null && document.querySelector('#go-to-resource-review')===null`, "invalid batch enabled save or navigation")
 			check(fmt.Sprintf(`document.querySelector('#resource-preview').textContent.includes(%q)`, tc.want), "missing indexed/duplicate error")
 			check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1`, tc.payload), "failed input was cleared")
 			if validations.Load() != tc.validated || writes.Load() != 0 {
@@ -152,6 +187,7 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 		upload(payload)
 		save()
 		persisted("partial-one", true)
+		check(`document.querySelector('#go-to-resource-review')===null`, "partial failure left navigation")
 		persisted("partial-two", false)
 		persisted("partial-three", false)
 		check(fmt.Sprintf(`editor.value===%q && document.querySelector('#resource-files').files.length===1 && document.querySelector('#resource-preview').textContent.includes('partial-one')`, payload), "partial failure lost input or saved-ID report")
