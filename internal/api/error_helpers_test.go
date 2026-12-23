@@ -213,9 +213,22 @@ func TestUpstreamErrorsHaveSafeResponsesAndLogs(t *testing.T) {
 			req.Header.Set("Cookie", "private-cookie=credential")
 			rec := httptest.NewRecorder()
 			server.Routes().ServeHTTP(rec, req)
-			id := assertInternalResponse(t, rec, 502, false, "private-backend", "patron-secret", "connection refused")
-			if !strings.Contains(logs.String(), "connection refused") || !strings.Contains(logs.String(), id) {
-				t.Fatalf("missing upstream cause: %s", logs.String())
+			id := rec.Header().Get("X-Request-ID")
+			if strings.HasPrefix(path, "/api/") {
+				var body map[string]string
+				if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 502 || id == "" || body["request_id"] != id || body["error"] != "internal_error" || body["classification"] != "upstream_transport_failure" || body["reason"] != "upstream_connection_failed" {
+					t.Fatalf("incorrect admin diagnostic: %s", rec.Body.String())
+				}
+				for _, secret := range []string{"private-backend", "patron-secret", "connection refused"} {
+					if strings.Contains(rec.Body.String(), secret) {
+						t.Fatal("diagnostic leaked upstream error")
+					}
+				}
+			} else {
+				assertInternalResponse(t, rec, 502, false, "private-backend", "patron-secret", "connection refused")
+			}
+			if !strings.Contains(logs.String(), "upstream_connection_failed") || !strings.Contains(logs.String(), id) {
+				t.Fatalf("missing safe upstream classification: %s", logs.String())
 			}
 			for _, secret := range []string{"patron-secret", "private-cookie", "https://www.jstor.org/search", "Bearer"} {
 				if strings.Contains(logs.String(), secret) {

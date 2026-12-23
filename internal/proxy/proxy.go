@@ -24,13 +24,14 @@ import (
 type TargetCheck func(ctx context.Context, rawURL string) (*url.URL, resources.TestResult)
 
 type FetchOptions struct {
-	Logger       *slog.Logger
-	Client       *http.Client
-	Check        TargetCheck
-	Sessions     *SessionStore
-	DebugHeaders bool
-	Diagnostics  *DiagnosticsStore
-	MaxBodyBytes int64
+	Logger        *slog.Logger
+	Client        *http.Client
+	Check         TargetCheck
+	RedirectCheck TargetCheck
+	Sessions      *SessionStore
+	DebugHeaders  bool
+	Diagnostics   *DiagnosticsStore
+	MaxBodyBytes  int64
 }
 
 const (
@@ -93,6 +94,10 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		maxBodyBytes = ProxyMaxBodyBytes()
 	}
 	check := options.Check
+	redirectCheck := options.RedirectCheck
+	if redirectCheck == nil {
+		redirectCheck = check
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !globallySupportedProxyMethod(r.Method) {
 			writeProxyError(w, http.StatusMethodNotAllowed, "method not allowed", "")
@@ -202,11 +207,19 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		upstreamCookiesSent := len(session.Jar.Cookies(target))
 		resp, err := sessionClient.Do(upstreamReq)
 		if err != nil {
+			diagnostics.Type, diagnostics.Reason = UpstreamErrorFailure(err)
+			if IsMalformedRedirectError(err) {
+				diagnostics.Type = "unsupported_redirect"
+				diagnostics.Reason = "invalid_location"
+				diagnostics.RedirectBlockReason = "invalid_location"
+				httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("upstream redirect location is invalid"))
+				return
+			}
 			if reason := SafetyReason(err); reason != "" {
 				diagnostics.Type = "proxy_target_blocked"
 				diagnostics.Reason = reason
 			}
-			httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("fetch upstream: %w", err))
+			httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("fetch upstream failed: %s", diagnostics.Reason))
 			return
 		}
 		defer resp.Body.Close()
@@ -231,6 +244,9 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 			metadata.UpstreamStatus = resp.StatusCode
 		}
 		diagnostics.UpstreamStatus = resp.StatusCode
+		if kind, reason := UpstreamResponseFailure(resp.StatusCode, resp.Header, r.Header.Get("Sec-Fetch-Dest")); kind != "" {
+			diagnostics.Type, diagnostics.Reason = kind, reason
+		}
 		recordResponsePolicy(options.Diagnostics, diagnostics, resp.Header)
 		defer func() { recordFrameContent(options.Diagnostics, diagnostics, r, resp.Header, w.Header()) }()
 		if isJavaScriptContentType(resp.Header.Get("Content-Type")) || scriptPathKind(target.Path) != "other" || strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "script") {
@@ -238,7 +254,7 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		}
 
 		if isRedirect(resp.StatusCode) {
-			handleRedirect(w, r, target, resp, check, options.Logger)
+			handleRedirect(w, r, target, resp, redirectCheck, options.Logger)
 			return
 		}
 
@@ -253,7 +269,8 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 			resp.Header.Get("Content-Encoding") == "" && isTransformable(contentType) {
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {
-				httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("read upstream response: %w", err))
+				diagnostics.Type, diagnostics.Reason = "rewrite_failure", "upstream_body_read_failed"
+				httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("read upstream response failed"))
 				return
 			}
 			transformed := transformBody(r.Context(), string(body), contentType, target, check, result)
@@ -272,7 +289,9 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		}
 		w.WriteHeader(resp.StatusCode)
 		if r.Method != http.MethodHead {
-			_, _ = io.Copy(w, resp.Body)
+			if _, err := io.Copy(w, resp.Body); err != nil {
+				diagnostics.Type, diagnostics.Reason = "upstream_transport_failure", "response_stream_failed"
+			}
 		}
 	}
 }
@@ -314,6 +333,7 @@ func ProxyMaxBodyBytes() int64 {
 func clientWithJar(base *http.Client, jar http.CookieJar) *http.Client {
 	clone := *base
 	clone.Jar = jar
+	clone.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &clone
 }
 
@@ -478,14 +498,28 @@ func isRedirect(status int) bool {
 }
 
 func handleRedirect(w http.ResponseWriter, r *http.Request, target *url.URL, resp *http.Response, check TargetCheck, logger *slog.Logger) {
+	unsupported := func(reason string) {
+		if diagnostics := DiagnosticsFrom(r.Context()); diagnostics != nil {
+			diagnostics.Type = "unsupported_redirect"
+			diagnostics.Reason = reason
+			diagnostics.RedirectBlockReason = reason
+		}
+	}
 	location := strings.TrimSpace(resp.Header.Get("Location"))
 	if location == "" {
+		unsupported("missing_location")
 		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect missing location"))
+		return
+	}
+	if len(resp.Header.Values("Location")) != 1 {
+		unsupported("multiple_locations")
+		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect has multiple locations"))
 		return
 	}
 	parsed, err := url.Parse(location)
 	if err != nil {
-		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("parse upstream redirect: %w", err))
+		unsupported("invalid_location")
+		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect location is invalid"))
 		return
 	}
 	resolved := target.ResolveReference(parsed)
@@ -515,13 +549,26 @@ func handleRedirect(w http.ResponseWriter, r *http.Request, target *url.URL, res
 		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect target is not allowed"))
 		return
 	}
-	if diagnostics := DiagnosticsFrom(r.Context()); diagnostics != nil {
-		diagnostics.RewrittenRedirectCount++
-		if r.Method == http.MethodPost {
-			diagnostics.RedirectedAfterPost = true
-		}
+	method := RedirectMethod(r.Method, resp.StatusCode)
+	if !resources.MethodAllowed(result, method) || (ExternalRedirectAllowed(result) && method != http.MethodGet && method != http.MethodHead) {
+		unsupported("redirect_method_not_supported")
+		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect method is not supported"))
+		return
 	}
-	w.Header().Set("Location", BuildProxyURL(nextTarget))
+	location = BuildProxyURL(nextTarget)
+	if ExternalRedirectAllowed(result) {
+		location = nextTarget.String()
+		w.Header().Set("Referrer-Policy", "no-referrer")
+	}
+	if diagnostics := DiagnosticsFrom(r.Context()); diagnostics != nil {
+		if ExternalRedirectAllowed(result) {
+			diagnostics.Action = "external_redirect"
+		} else {
+			diagnostics.RewrittenRedirectCount++
+		}
+		diagnostics.RedirectedAfterPost = r.Method == http.MethodPost
+	}
+	w.Header().Set("Location", location)
 	w.WriteHeader(resp.StatusCode)
 }
 

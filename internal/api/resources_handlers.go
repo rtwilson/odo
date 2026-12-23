@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"example.org/odo/internal/accesslog"
 	"example.org/odo/internal/httperror"
 	"example.org/odo/internal/proxy"
 	"example.org/odo/internal/resources"
@@ -178,7 +179,8 @@ func (s *Server) proxyTestFetch(w http.ResponseWriter, r *http.Request) {
 	client := noRedirectClient(s.httpClient)
 	resp, err := client.Do(upstreamReq)
 	if err != nil {
-		httperror.Write(w, r, s.logger, http.StatusBadGateway, fmt.Errorf("fetch upstream: %w", err))
+		kind, reason := proxy.UpstreamErrorFailure(err)
+		s.proxyTestFailure(w, r, kind, reason)
 		return
 	}
 	defer resp.Body.Close()
@@ -186,7 +188,7 @@ func (s *Server) proxyTestFetch(w http.ResponseWriter, r *http.Request) {
 	const previewLimit = 16 * 1024
 	previewBytes, err := io.ReadAll(io.LimitReader(resp.Body, previewLimit+1))
 	if err != nil {
-		httperror.Write(w, r, s.logger, http.StatusBadGateway, fmt.Errorf("read upstream response: %w", err))
+		s.proxyTestFailure(w, r, "upstream_transport_failure", "response_body_read_failed")
 		return
 	}
 	truncated := len(previewBytes) > previewLimit
@@ -194,7 +196,13 @@ func (s *Server) proxyTestFetch(w http.ResponseWriter, r *http.Request) {
 		previewBytes = previewBytes[:previewLimit]
 	}
 
+	kind, reason := proxy.UpstreamResponseFailure(resp.StatusCode, resp.Header, "")
+	if isVendorRedirect(resp.StatusCode) {
+		kind, reason = s.testRedirectDiagnostic(r.Context(), target, resp.Header)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"classification":         kind,
+		"reason":                 reason,
 		"allowed":                true,
 		"status":                 resp.StatusCode,
 		"target_host":            result.Host,
@@ -204,6 +212,16 @@ func (s *Server) proxyTestFetch(w http.ResponseWriter, r *http.Request) {
 		"body_preview_truncated": truncated,
 		"headers":                safeHeaderSummary(resp.Header),
 	})
+}
+
+// Detailed categories are returned only by the diagnostics-scoped endpoint.
+func (s *Server) proxyTestFailure(w http.ResponseWriter, r *http.Request, kind, reason string) {
+	id := accesslog.RequestID(r)
+	w.Header().Set("X-Request-ID", id)
+	if s.logger != nil {
+		s.logger.Warn("vendor test fetch failed", "request_id", id, "classification", kind, "reason", reason)
+	}
+	writeJSON(w, http.StatusBadGateway, map[string]any{"error": "internal_error", "message": "An internal error occurred.", "request_id": id, "classification": kind, "reason": reason})
 }
 
 func (s *Server) proxyTestTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult) {
