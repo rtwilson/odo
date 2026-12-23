@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -59,6 +60,35 @@ func TestBlockedRedirectDiagnostics(t *testing.T) {
 			}
 			if strings.Contains(string(payload), "private-") || strings.Contains(string(payload), "signature") {
 				t.Fatalf("redirect details leaked: %s", payload)
+			}
+		})
+	}
+}
+
+func TestUnsupportedRedirectDiagnosticsAndPrivacy(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason string
+		locations    []string
+	}{
+		{"missing", "missing_location", nil},
+		{"malformed", "invalid_location", []string{"https://www.jstor.org/%zz?secret-search"}},
+		{"multiple", "multiple_locations", []string{"/one?secret-search", "/two"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewDiagnosticsStore(10)
+			var logs strings.Builder
+			handler := FetchHandlerWithOptions(FetchOptions{Logger: slog.New(slog.NewTextHandler(&logs, nil)), Diagnostics: store, Check: allowedTargetCheck, Client: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 302, Header: http.Header{"Location": tc.locations}, Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+			}).client()})
+			rec := httptest.NewRecorder()
+			handler(rec, httptest.NewRequest("GET", "/odo/https/www.jstor.org/start", nil))
+			events := store.Recent()
+			if rec.Code != 502 || rec.Header().Get("Location") != "" || len(events) != 1 || events[0].Type != "unsupported_redirect" || events[0].RedirectBlockReason != tc.reason {
+				t.Fatalf("wrong failure: %d %#v", rec.Code, events)
+			}
+			payload, _ := json.Marshal(events)
+			if strings.Contains(string(payload)+logs.String()+rec.Body.String(), "secret-search") {
+				t.Fatal("malformed Location leaked into logs, diagnostics or public error")
 			}
 		})
 	}

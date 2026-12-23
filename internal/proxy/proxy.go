@@ -202,6 +202,13 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		upstreamCookiesSent := len(session.Jar.Cookies(target))
 		resp, err := sessionClient.Do(upstreamReq)
 		if err != nil {
+			if IsMalformedRedirectError(err) {
+				diagnostics.Type = "unsupported_redirect"
+				diagnostics.Reason = "invalid_location"
+				diagnostics.RedirectBlockReason = "invalid_location"
+				httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("upstream redirect location is invalid"))
+				return
+			}
 			if reason := SafetyReason(err); reason != "" {
 				diagnostics.Type = "proxy_target_blocked"
 				diagnostics.Reason = reason
@@ -478,14 +485,28 @@ func isRedirect(status int) bool {
 }
 
 func handleRedirect(w http.ResponseWriter, r *http.Request, target *url.URL, resp *http.Response, check TargetCheck, logger *slog.Logger) {
+	unsupported := func(reason string) {
+		if diagnostics := DiagnosticsFrom(r.Context()); diagnostics != nil {
+			diagnostics.Type = "unsupported_redirect"
+			diagnostics.Reason = reason
+			diagnostics.RedirectBlockReason = reason
+		}
+	}
 	location := strings.TrimSpace(resp.Header.Get("Location"))
 	if location == "" {
+		unsupported("missing_location")
 		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect missing location"))
+		return
+	}
+	if len(resp.Header.Values("Location")) != 1 {
+		unsupported("multiple_locations")
+		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect has multiple locations"))
 		return
 	}
 	parsed, err := url.Parse(location)
 	if err != nil {
-		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("parse upstream redirect: %w", err))
+		unsupported("invalid_location")
+		httperror.Write(w, r, logger, http.StatusBadGateway, fmt.Errorf("upstream redirect location is invalid"))
 		return
 	}
 	resolved := target.ResolveReference(parsed)

@@ -2,12 +2,22 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 )
+
+// net/http parses Location before invoking CheckRedirect, even when following
+// redirects is disabled. It exposes this failure only as a wrapped text error.
+// Recognize the fixed prefix without returning or recording its URL-bearing text.
+func IsMalformedRedirectError(err error) bool {
+	var wrapped *url.Error
+	return errors.As(err, &wrapped) && wrapped.Err != nil && strings.HasPrefix(wrapped.Err.Error(), "failed to parse Location header ")
+}
 
 type Diagnostics struct {
 	RedirectTargetHost            string `json:"redirect_target_host,omitempty"`

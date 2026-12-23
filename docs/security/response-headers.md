@@ -87,6 +87,35 @@ add `redirect_target_host` plus a fixed `redirect_block_reason`:
 parameters, and arbitrary rule reasons are excluded. A missing domain rule
 requires operator review; Odo does not automatically allow redirect destinations.
 
+Missing, malformed, and multiple `Location` values produce an
+`unsupported_redirect` diagnostic with `missing_location`, `invalid_location`,
+or `multiple_locations`. This includes malformed locations rejected by Go's
+HTTP client before Odo receives a response. Raw locations are not logged.
+
+Virtual-host delivery checks redirect destinations against URL parsing, DNS/IP
+safety, current resource policy and the redirected method before storing
+response cookies. Successful translations emit `proxy_redirect`. Failures emit
+`disallowed_redirect_destination` or `unsupported_redirect` with a fixed
+`redirect_block_reason`. Reasons include `destination_dns_failed`,
+`explicitly_blocked`, `no_matching_domain_rule`, `not_proxyable`,
+`method_not_allowed`, `cross_resource_redirect`, `proxy_hostname_unavailable`,
+and `unrepresentable_destination`. Only validated destination hostnames are
+included in these virtual-host diagnostics. Administrators with
+`diagnostics:read` can inspect them through **Load Proxy Diagnostics** or
+`GET /api/v1/diagnostics/proxy/recent`; patrons receive a generic error.
+
+Both delivery modes return the upstream 301/302/303/307/308 status to the
+browser; Odo does not follow the chain server-side. Browser redirect limits
+still apply, and every subsequent proxy request repeats authentication,
+resource authorization and connection-time IP validation. A loop therefore
+does not trigger an internal upstream fetch loop. Virtual-host redirects still
+require a host in the current same-resource rewrite map. Cross-resource and
+external/allow destinations remain unsupported rather than being converted to
+proxy permission. Unsafe schemes, private-IP targets, unavailable proxy
+hostnames and reserved Odo paths remain blocked. Virtual-host translation
+continues to discard fragments. This change does not add CAPTCHA/WAF handling
+or infer a CDN provider from an HTTP 403.
+
 The bundled JSTOR profile includes the exact host
 `sequoia-cedar.s3.amazonaws.com`, observed as a PDF preview redirect destination
 on 2026-10-23. Other S3 buckets and subdomains of that host remain unlisted.

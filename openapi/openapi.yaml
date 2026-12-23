@@ -2233,7 +2233,7 @@ components:
             properties:
               type:
                 type: string
-                description: CSP suppression uses response_header_modified for HTTP headers and response_meta_modified for HTML meta elements.
+                description: CSP suppression uses response_header_modified for HTTP headers and response_meta_modified for HTML meta elements. Redirect events include proxy_redirect, unsupported_redirect, and disallowed_redirect_destination; redirect_block_reason contains a fixed classification without the upstream URL.
               header:
                 type: string
                 enum: [Content-Security-Policy, Content-Security-Policy-Report-Only]

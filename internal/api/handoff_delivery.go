@@ -214,11 +214,9 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 		hosts = h.rewriteHosts(target, mapping.Hostname, authority)
 	}
 	if isVendorRedirect(response.StatusCode) {
-		next, ok := vendorRedirectLocationHosts(target, hosts, response.Header.Get("Location"))
+		next, ok := h.checkedVendorRedirect(r, target, response, hosts, exchange.resourceID)
 		if !ok {
-			// Cross-host, downgraded or malformed redirects cannot be represented
-			// on this proxy hostname; never follow or expose them.
-			writeError(w, http.StatusBadGateway, "upstream redirect is not supported")
+			writeError(w, http.StatusBadGateway, "upstream redirect could not be delivered")
 			return
 		}
 		location = next
@@ -467,6 +465,15 @@ var errUnsupportedVendorResponse = errors.New("upstream response status is not s
 // vendorDeliveryError maps failures without logging URLs, queries, cookies or
 // upstream error text (net/http errors embed the full request URL).
 func (h *handoffSecurity) vendorDeliveryError(w http.ResponseWriter, r *http.Request, err error, stage string) {
+	if stage == "fetch" && proxy.IsMalformedRedirectError(err) {
+		h.server.proxyDiag.Add(proxy.Diagnostics{
+			TS: time.Now().UTC().Format(time.RFC3339), Type: "unsupported_redirect",
+			ProxyURLMode: proxy.ProxyURLModeVirtualHost, Method: r.Method,
+			Reason: "invalid_location", RedirectBlockReason: "invalid_location",
+		})
+		writeError(w, http.StatusBadGateway, "upstream redirect could not be delivered")
+		return
+	}
 	var capacity *proxy.CookieJarCapacityError
 	var netErr net.Error
 	status, message := http.StatusBadGateway, "vendor request failed"
