@@ -1122,7 +1122,22 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "502":
-          $ref: "#/components/responses/Error"
+          description: Privacy-safe upstream failure with administrator diagnostic classification
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  message:
+                    type: string
+                  request_id:
+                    type: string
+                  classification:
+                    type: string
+                  reason:
+                    type: string
   /api/v1/logs/access/recent:
     get:
       summary: List recent privacy-filtered access log entries
@@ -2197,6 +2212,9 @@ components:
           type: string
         reason:
           type: string
+        classification:
+          type: string
+          description: Fixed upstream response or redirect category; empty for an ordinary successful response.
         status:
           type: integer
         target_host:
@@ -2233,7 +2251,7 @@ components:
             properties:
               type:
                 type: string
-                description: CSP suppression uses response_header_modified for HTTP headers and response_meta_modified for HTML meta elements. Redirect events include proxy_redirect, unsupported_redirect, and disallowed_redirect_destination; redirect_block_reason contains a fixed classification without the upstream URL.
+                description: CSP suppression uses response_header_modified for HTTP headers and response_meta_modified for HTML meta elements. Vendor failures include http_403, likely_cdn_waf_challenge, upstream_tls_failure, upstream_transport_failure, rewrite_failure, and asset_failure. Redirect events include proxy_redirect, unsupported_redirect, and disallowed_redirect_destination; redirect_block_reason contains a fixed classification without the upstream URL.
               header:
                 type: string
                 enum: [Content-Security-Policy, Content-Security-Policy-Report-Only]

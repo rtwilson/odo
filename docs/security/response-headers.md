@@ -98,7 +98,7 @@ response cookies. Successful translations emit `proxy_redirect`. Failures emit
 `disallowed_redirect_destination` or `unsupported_redirect` with a fixed
 `redirect_block_reason`. Reasons include `destination_dns_failed`,
 `explicitly_blocked`, `no_matching_domain_rule`, `not_proxyable`,
-`method_not_allowed`, `cross_resource_redirect`, `proxy_hostname_unavailable`,
+`method_not_allowed`, `cross_host_method_not_supported`, `proxy_hostname_unavailable`,
 and `unrepresentable_destination`. Only validated destination hostnames are
 included in these virtual-host diagnostics. Administrators with
 `diagnostics:read` can inspect them through **Load Proxy Diagnostics** or
@@ -108,13 +108,39 @@ Both delivery modes return the upstream 301/302/303/307/308 status to the
 browser; Odo does not follow the chain server-side. Browser redirect limits
 still apply, and every subsequent proxy request repeats authentication,
 resource authorization and connection-time IP validation. A loop therefore
-does not trigger an internal upstream fetch loop. Virtual-host redirects still
-require a host in the current same-resource rewrite map. Cross-resource and
-external/allow destinations remain unsupported rather than being converted to
-proxy permission. Unsafe schemes, private-IP targets, unavailable proxy
-hostnames and reserved Odo paths remain blocked. Virtual-host translation
-continues to discard fragments. This change does not add CAPTCHA/WAF handling
-or infer a CDN provider from an HTTP 403.
+does not trigger an internal upstream fetch loop. Relative and absolute locations
+preserve their path and query. Virtual-host redirects can use an already enrolled
+proxy hostname belonging to another configured resource; they never enroll a
+host or transfer the source grant. The destination still needs its own live
+authorization. Same-host 307/308 retain the request method and body. Cross-host
+virtual-host redirects with methods other than GET/HEAD remain unsupported;
+following them would conflict with the existing origin and handoff protections.
+
+Explicit `external_allow` and `redirect_only` rules permit a direct GET/HEAD
+redirect in either mode, with no-referrer policy. They do not grant proxy access.
+`cookie_domain` is not navigation permission, and explicit block rules still win.
+Unsafe schemes, private-IP targets, unavailable proxy hostnames and reserved Odo
+paths remain blocked. Virtual-host translation continues to discard fragments;
+path-mode URL validation continues to reject them. External redirects requiring
+body forwarding remain unsupported.
+
+Vendor response diagnostics distinguish `http_403`, `likely_cdn_waf_challenge`,
+`upstream_tls_failure`, `upstream_transport_failure`, `rewrite_failure`, and
+`asset_failure`. Challenge classification requires the explicit
+[`cf-mitigated: challenge` signal](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/);
+HTTP 403 or a Cloudflare server header alone is insufficient. TLS classification
+uses typed certificate/protocol errors; other connection failures remain
+transport failures. Asset evidence includes an HTTP error or HTML returned for a
+script/style request. A failure to read a body before rewriting is classified as
+`rewrite_failure`; these observations do not establish the vendor's root cause.
+Browser destination hints affect diagnostics only, never authorization.
+
+The diagnostics-scoped test-fetch API returns `classification` and `reason`,
+including on upstream failures. It examines one response without following
+redirects. Its existing preview remains administrator-only and is not copied into
+activity logs. This endpoint remains disabled in virtual-host mode; use recent
+proxy diagnostics there. No CAPTCHA solving, challenge bypass, or relaxed TLS,
+DNS, IP, authentication or resource checks are introduced.
 
 The bundled JSTOR profile includes the exact host
 `sequoia-cedar.s3.amazonaws.com`, observed as a PDF preview redirect destination

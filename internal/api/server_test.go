@@ -644,7 +644,7 @@ func TestResourceDocumentationExistsAndReadmeLinksIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read README.md: %v", err)
 	}
-	for _, want := range []string{"## Adding resources", "docs/resource-how-to.md", "Resource Config Builder", "integrated Proxy Test in the Resources tab", "intentionally minimal", "documented `/api/v1` JSON endpoints", "build their own custom UI"} {
+	for _, want := range []string{"### Resource configuration", "docs/resource-how-to.md", "upload or paste JSON", "preview and explicitly approve", "built-in Proxy Test tools", "uses the same API as integrations", "versioned API discovery"} {
 		if !strings.Contains(string(readme), want) {
 			t.Fatalf("expected README to contain %q", want)
 		}
@@ -715,13 +715,13 @@ func TestDeploymentPackagingAndDocsExist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read README.md: %v", err)
 	}
-	for _, want := range []string{"## Deployment", "docs/deploy-container.md", "APP_PUBLIC_URL", "persistent data volume"} {
+	for _, want := range []string{"### Install on a server", "docs/deploy-container.md", "APP_PUBLIC_URL", "persistent SQLite storage"} {
 		if !strings.Contains(string(readme), want) {
 			t.Fatalf("expected README deployment section to contain %q", want)
 		}
 	}
 
-	for _, want := range []string{"## Installation", "docs/install-linux-vm.md", "Linux VM install", "Container install"} {
+	for _, want := range []string{"docs/install-linux-vm.md", "Linux VM, binary and systemd", "Podman/container and reverse proxy"} {
 		if !strings.Contains(string(readme), want) {
 			t.Fatalf("expected README installation section to contain %q", want)
 		}

@@ -333,6 +333,32 @@ func (s *Server) proxyTarget(ctx context.Context, rawURL string) (*url.URL, reso
 // classifiedProxyTarget is proxyTarget plus a launchDenied* code naming the
 // check that refused the target ("" when allowed or on internal error).
 func (s *Server) classifiedProxyTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult, string) {
+	target, result, code := s.classifiedResourceTarget(ctx, rawURL)
+	if result.Allowed && result.Action != "proxy" {
+		result.Allowed = false
+		result.Reason = "not_proxyable"
+		return nil, result, launchDeniedNotProxyable
+	}
+	return target, result, code
+}
+
+// Redirect permission never grants permission to fetch an external URL through Odo.
+func (s *Server) redirectTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult) {
+	target, result, _ := s.classifiedRedirectTarget(ctx, rawURL)
+	return target, result
+}
+
+func (s *Server) classifiedRedirectTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult, string) {
+	target, result, code := s.classifiedResourceTarget(ctx, rawURL)
+	if result.Allowed && result.Action != "proxy" && !proxy.ExternalRedirectAllowed(result) {
+		result.Allowed = false
+		result.Reason = "not_proxyable"
+		return nil, result, launchDeniedNotProxyable
+	}
+	return target, result, code
+}
+
+func (s *Server) classifiedResourceTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult, string) {
 	target, err := proxy.ValidateTargetURL(ctx, rawURL, s.ipLookup)
 	if err != nil {
 		reason := launchDeniedInvalid
@@ -353,11 +379,6 @@ func (s *Server) classifiedProxyTarget(ctx context.Context, rawURL string) (*url
 			return nil, result, launchDeniedBlocked
 		}
 		return nil, result, launchDeniedNoResource
-	}
-	if result.Action != "proxy" {
-		result.Allowed = false
-		result.Reason = "not_proxyable"
-		return nil, result, launchDeniedNotProxyable
 	}
 	return target, result, ""
 }

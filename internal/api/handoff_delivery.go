@@ -210,11 +210,11 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 	// deliver must leave no vendor cookie behind, in the browser or the jar.
 	var location string
 	var hosts map[string]string
-	if isVendorRedirect(response.StatusCode) || rewritableHTMLResponse(response) {
+	if rewritableHTMLResponse(response) && !isVendorRedirect(response.StatusCode) {
 		hosts = h.rewriteHosts(target, mapping.Hostname, authority)
 	}
 	if isVendorRedirect(response.StatusCode) {
-		next, ok := h.checkedVendorRedirect(r, target, response, hosts, exchange.resourceID)
+		next, ok := h.checkedVendorRedirect(r, target, response, exchange.resourceID)
 		if !ok {
 			writeError(w, http.StatusBadGateway, "upstream redirect could not be delivered")
 			return
@@ -225,6 +225,10 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 	if err := exchange.storeResponse(r.Context(), response); err != nil {
 		h.vendorDeliveryError(w, r, err, "response")
 		return
+	}
+	if kind, reason := proxy.UpstreamResponseFailure(response.StatusCode, response.Header, r.Header.Get("Sec-Fetch-Dest")); kind != "" {
+		h.server.proxyDiag.Add(proxy.Diagnostics{TS: time.Now().UTC().Format(time.RFC3339), Type: kind, Reason: reason,
+			ProxyURLMode: proxy.ProxyURLModeVirtualHost, TargetHost: target.Hostname(), ResourceID: exchange.resourceID, UpstreamStatus: response.StatusCode})
 	}
 	// A delivered, fully authorized use is patron activity: slide the grant
 	// (throttled, capped at the parent's absolute expiry) and refresh its
@@ -248,7 +252,7 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 	// failure can still fail closed.
 	body, rewritten, mayRewrite, err := hostsHTMLBody(r, response, hosts)
 	if err != nil {
-		h.vendorDeliveryError(w, r, err, "fetch")
+		h.vendorDeliveryError(w, r, err, "rewrite")
 		return
 	}
 	if policy, ok := r.Context().Value(responsePolicyKey{}).(*appResponseWriter); ok {
@@ -279,7 +283,9 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 	renew()
 	w.WriteHeader(response.StatusCode)
 	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, body)
+		if _, err := io.Copy(w, body); err != nil {
+			h.server.proxyDiag.Add(proxy.Diagnostics{TS: time.Now().UTC().Format(time.RFC3339), Type: "upstream_transport_failure", Reason: "response_stream_failed", ProxyURLMode: proxy.ProxyURLModeVirtualHost, TargetHost: target.Hostname(), ResourceID: exchange.resourceID})
+		}
 	}
 }
 
@@ -473,6 +479,17 @@ func (h *handoffSecurity) vendorDeliveryError(w http.ResponseWriter, r *http.Req
 		})
 		writeError(w, http.StatusBadGateway, "upstream redirect could not be delivered")
 		return
+	}
+	if stage == "fetch" || stage == "rewrite" {
+		kind, reason := proxy.UpstreamErrorFailure(err)
+		if stage == "rewrite" {
+			kind, reason = "rewrite_failure", "upstream_body_read_failed"
+		}
+		event := proxy.Diagnostics{TS: time.Now().UTC().Format(time.RFC3339), Type: kind, Reason: reason, ProxyURLMode: proxy.ProxyURLModeVirtualHost, Method: r.Method}
+		if metadata := accesslog.MetadataFrom(r.Context()); metadata != nil {
+			event.TargetHost, event.ResourceID = metadata.TargetHost, metadata.ResourceID
+		}
+		h.server.proxyDiag.Add(event)
 	}
 	var capacity *proxy.CookieJarCapacityError
 	var netErr net.Error

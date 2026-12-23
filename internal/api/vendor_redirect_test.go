@@ -31,9 +31,9 @@ func TestVendorRedirectValidationAndDiagnostics(t *testing.T) {
 		{"unsupported scheme", "ftp://vendor.example/private-token", "target_safety_check_failed", false},
 		{"unlisted", "https://unlisted.example/private-token", "no_matching_domain_rule", false},
 		{"block", "https://blocked.example/private-token", "explicitly_blocked", false},
-		{"external", "https://external.example/private-token", "not_proxyable", false},
+		{"external", "https://external.example/private-token", "", false},
 		{"unregistered", "https://unregistered.example/private-token", "proxy_hostname_unavailable", false},
-		{"cross resource", "https://other.example/private-token", "cross_resource_redirect", false},
+		{"cross resource", "https://other.example/private-token", "", false},
 		{"reserved namespace", "/.well-known/odo/private-token", "unrepresentable_destination", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,6 +66,10 @@ func TestVendorRedirectValidationAndDiagnostics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			other, err := d.h.server.store.RegisterProxyHostname("other.example", "odo.example", "proxy.example")
+			if err != nil {
+				t.Fatal(err)
+			}
 			d.setResolver(func(ctx context.Context, host string) ([]net.IPAddr, error) {
 				if host == "private.example" {
 					return []net.IPAddr{{IP: net.ParseIP("10.1.2.3")}}, nil
@@ -81,12 +85,18 @@ func TestVendorRedirectValidationAndDiagnostics(t *testing.T) {
 				t.Fatalf("expected redirect diagnostic, got %d", len(events))
 			}
 			if tc.reason == "" {
-				if rec.Code != 302 || events[0].RewrittenRedirectCount != 1 {
+				if rec.Code != 302 || (events[0].RewrittenRedirectCount != 1 && events[0].Action != "external_redirect") {
 					t.Fatalf("valid redirect rejected: %d %#v", rec.Code, events[0])
 				}
 				host := d.authority
 				if tc.name == "registered sibling" {
 					host = sibling.Label + ".proxy.example"
+				}
+				if tc.name == "cross resource" {
+					host = other.Label + ".proxy.example"
+				}
+				if tc.name == "external" {
+					host = "external.example"
 				}
 				location := rec.Header().Get("Location")
 				if !strings.HasPrefix(location, "https://"+host+"/") {
@@ -104,6 +114,20 @@ func TestVendorRedirectValidationAndDiagnostics(t *testing.T) {
 				}
 				if echo := d.serve("GET", "/echo", d.grant, nil); echo.Code != 200 || echo.Body.Len() != 0 {
 					t.Fatal("rejected redirect stored vendor cookies")
+				}
+			}
+			if tc.name == "cross resource" {
+				for _, grant := range []string{"", d.grant} {
+					req := httptest.NewRequest("GET", rec.Header().Get("Location"), nil)
+					req.Header.Set("Sec-Fetch-Dest", "image")
+					if grant != "" {
+						req.AddCookie(&http.Cookie{Name: vendorGrantCookie, Value: grant})
+					}
+					denied := httptest.NewRecorder()
+					d.routes.ServeHTTP(denied, req)
+					if denied.Code != 401 || d.vendor.hits.Load() != 1 {
+						t.Fatal("redirect granted access to another resource")
+					}
 				}
 			}
 			payload, _ := json.Marshal(events)

@@ -207,12 +207,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/users/{id}/unlock", s.requireScopes(s.unlockUser, "users:write"))
 	mux.HandleFunc("POST /api/v1/users/{id}/revoke-sessions", s.requireScopes(s.revokeUserSessions, "users:write"))
 	proxyHandler := vendorResponsePolicy(proxy.FetchHandlerWithOptions(proxy.FetchOptions{
-		Logger:       s.logger,
-		Client:       s.httpClient,
-		Check:        s.proxyTarget,
-		Sessions:     s.sessions,
-		DebugHeaders: s.proxyDebug,
-		Diagnostics:  s.proxyDiag,
+		Logger:        s.logger,
+		Client:        s.httpClient,
+		Check:         s.proxyTarget,
+		RedirectCheck: s.redirectTarget,
+		Sessions:      s.sessions,
+		DebugHeaders:  s.proxyDebug,
+		Diagnostics:   s.proxyDiag,
 	}))
 	if s.handoff != nil {
 		proxyHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
