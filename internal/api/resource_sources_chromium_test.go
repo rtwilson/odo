@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ func TestChromiumResourceSourceReview(t *testing.T) {
 	s := newTestServer(t, "secret")
 	createLocalTestUserWithRoles(t, s, "admin", "correct horse battery", []string{"admin"})
 	source := filepath.Join(t.TempDir(), "resource.json")
-	if err := os.WriteFile(source, []byte(resourceImportJSON), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(strings.Replace(resourceImportJSON, `"status":"active"`, `"status":"active","show_in_catalog":false`, 1)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	listener := httptest.NewServer(s.Routes())
@@ -52,10 +53,13 @@ func TestChromiumResourceSourceReview(t *testing.T) {
 	if !c.evaluate(`document.activeElement===editor && !document.querySelector('#resource-raw').hidden`) {
 		t.Fatal("review did not reveal and focus Raw JSON")
 	}
+	if !c.evaluate(`JSON.parse(editor.value)[0].show_in_catalog===false && resourcePreview.entries[0].candidate.show_in_catalog===false`) {
+		t.Fatal("staged source review lost catalog visibility")
+	}
 	c.evaluate(`document.querySelector('#confirm-resource-publish').checked=true;document.querySelector('#confirm-resource-publish').dispatchEvent(new Event('change'));document.querySelector('#save-resource').click();true`)
 	c.waitFor(`!resourcePublishBusy && editor.value===''`)
-	_, found, err := s.store.GetResource("import-demo")
-	if err != nil || !found {
+	item, found, err := s.store.GetResource("import-demo")
+	if err != nil || !found || item.ShowInCatalog == nil || *item.ShowInCatalog {
 		t.Fatalf("reviewed source not saved: %v", err)
 	}
 	c.evaluate(`document.querySelector('[data-section="config"]').click();document.querySelector('#check-resource-sources').click();true`)

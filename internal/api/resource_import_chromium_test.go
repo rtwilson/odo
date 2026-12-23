@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -96,6 +97,85 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 		}
 	}
 	check(`document.querySelector('#go-to-resource-review')===null`, "navigation offered before validation")
+
+	t.Run("catalog visibility builder and raw JSON", func(t *testing.T) {
+		run(`document.querySelector('#new-resource').click()`)
+		check(`document.querySelector('#builder-show-in-catalog').checked`, "new resource is not visible by default")
+		run(fmt.Sprintf(`setEditor(JSON.parse(%q));document.querySelector('#resource-mode-advanced').click()`, resource("catalog-builder")))
+		check(`document.querySelector('#builder-show-in-catalog').checked`, "omitted visibility was not checked")
+		// Space toggles the real checkbox and its existing draft-change handlers.
+		run(`document.querySelector('#builder-show-in-catalog').focus()`)
+		for _, event := range []string{"keyDown", "keyUp"} {
+			c.call("Input.dispatchKeyEvent", map[string]any{"type": event, "key": " ", "code": "Space", "windowsVirtualKeyCode": 32, "text": " "})
+		}
+		check(`JSON.parse(editor.value).show_in_catalog===false`, "checkbox did not update raw JSON")
+		run(`document.querySelector('#resource-mode-basic').click();document.querySelector('#resource-mode-advanced').click();document.querySelector('#builder-title').value='Hidden builder resource';document.querySelector('#builder-title').dispatchEvent(new Event('input',{bubbles:true}));await previewResource()`)
+		check(`!document.querySelector('#builder-show-in-catalog').checked && resourcePreview.entries[0].candidate.show_in_catalog===false`, "mode switching or validation lost hidden visibility")
+		save()
+		item, found, err := server.store.GetResource("catalog-builder")
+		if err != nil || !found || item.ShowInCatalog == nil || *item.ShowInCatalog {
+			t.Fatal("builder save lost hidden visibility")
+		}
+		run(`document.querySelector('#resource-list .resource-actions button:nth-child(3)').click()`)
+		check(`!document.querySelector('#builder-show-in-catalog').checked`, "loading saved resource lost checkbox state")
+		run(`await previewResource();document.querySelector('#confirm-resource-publish').checked=true;document.querySelector('#confirm-resource-publish').dispatchEvent(new Event('change'));document.querySelector('#builder-show-in-catalog').click()`)
+		check(`JSON.parse(editor.value).show_in_catalog===true && resourcePreview===null && !document.querySelector('#confirm-resource-publish').checked && document.querySelector('#save-resource').disabled`, "visibility edit did not invalidate approval")
+		run(`document.querySelector('#resource-mode-basic').click();const draft=JSON.parse(editor.value);draft.show_in_catalog=false;editor.value=JSON.stringify(draft);editor.dispatchEvent(new Event('input'));document.querySelector('#resource-mode-advanced').click()`)
+		check(`!document.querySelector('#builder-show-in-catalog').checked`, "raw edit did not refresh checkbox")
+		run(`document.querySelector('#new-resource').click()`)
+		check(`document.querySelector('#builder-show-in-catalog').checked`, "new resource retained previous hidden setting")
+	})
+	for _, method := range []string{"paste", "upload"} {
+		t.Run("catalog visibility bulk export "+method, func(t *testing.T) {
+			id := "catalog-" + method
+			hidden := strings.Replace(resource(id), `"status":"active"`, `"status":"active","show_in_catalog":false`, 1)
+			payload := "[" + hidden + "," + resource(id+"-default") + "]"
+			if method == "upload" {
+				upload(payload)
+			} else {
+				run(fmt.Sprintf(`editor.value=%q;editor.dispatchEvent(new Event('input'));await previewResource()`, payload))
+			}
+			check(`resourcePreview.entries[0].candidate.show_in_catalog===false && resourcePreview.entries[1].candidate.show_in_catalog===true`, "bulk validation lost visibility")
+			save()
+			// Download the actual admin export, then import that file's contents.
+			dir := t.TempDir()
+			c.call("Browser.setDownloadBehavior", map[string]any{"behavior": "allow", "downloadPath": dir})
+			run(fmt.Sprintf(`document.querySelector('#resource-search').value=%q;document.querySelector('#resource-search').dispatchEvent(new Event('input'));document.querySelector('#export-filtered-json').click()`, id))
+			var exported []byte
+			var err error
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				exported, err = os.ReadFile(filepath.Join(dir, "resources-export.json"))
+				if err == nil {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var items []struct {
+				ID      string `json:"id"`
+				Visible *bool  `json:"show_in_catalog"`
+			}
+			if err := json.Unmarshal(exported, &items); err != nil || len(items) != 2 {
+				t.Fatalf("invalid export: %s", exported)
+			}
+			for _, item := range items {
+				if item.Visible == nil || *item.Visible != (item.ID == id+"-default") {
+					t.Fatal("export lost visibility")
+				}
+			}
+			upload(string(exported))
+			save()
+			item, found, err := server.store.GetResource(id)
+			if err != nil || !found || item.ShowInCatalog == nil || *item.ShowInCatalog {
+				t.Fatal("export/reimport lost hidden resource")
+			}
+			run(`document.querySelector('#resource-search').value='';document.querySelector('#resource-search').dispatchEvent(new Event('input'))`)
+		})
+	}
+
 	for _, method := range []string{"paste", "upload"} {
 		t.Run("large array navigation "+method, func(t *testing.T) {
 			writes.Store(0)

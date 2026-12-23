@@ -15,7 +15,7 @@ A resource usually includes:
 
 Odo is default-deny. If a domain is not in a resource, Odo will not proxy it.
 
-Set `"show_in_catalog": false` in resource JSON to hide an active resource from the patron `/resources` catalog. Omitted values default to `true`, including existing saved records. This controls catalog visibility only: authorized staff can still manage and export the resource, and direct URLs continue to work when authentication and resource rules permit them. Imports and resource-source updates preserve this setting; a source definition that omits it uses the default of `true`.
+Uncheck **Show in resource catalog** in the Resource Config Builder, or set `"show_in_catalog": false` in resource JSON, to hide an active resource from the patron `/resources` catalog. The checkbox is checked by default. Omitted values default to `true`, including existing saved records. This controls catalog visibility only: authorized staff can still manage and export the resource, and direct URLs continue to work when authentication and resource rules permit them. Imports and resource-source updates preserve this setting; a source definition that omits it uses the default of `true`.
 
 ## Before you start
 
