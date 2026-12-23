@@ -1,0 +1,54 @@
+{
+  "id": "AAMR",
+  "name": "African American Music Reference",
+  "title": "African American Music Reference",
+  "status": "active",
+  "entry_urls": [
+    "https://search.alexanderstreet.com/aamr"
+  ],
+  "http_methods": [
+    "GET",
+    "HEAD",
+    "POST"
+  ],
+  "cookie_policy": {
+    "enabled": true,
+    "jar_scope": "resource"
+  },
+  "request_header_rules": [
+    {
+      "name": "X-Requested-With",
+      "action": "remove",
+      "phase": "request"
+    }
+  ],
+  "anonymous_url_rules": [
+    {
+      "pattern": "https://search.alexanderstreet.com/*",
+      "behavior": "allow_public_proxy",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "notes": "Attempt to look at .com/view/work/*"
+    }
+  ],
+  "domains": [
+    {
+      "host": "search.alexanderstreet.com",
+      "match": "exact",
+      "role": "content",
+      "action": "proxy",
+      "behavior": "proxy"
+    }
+  ],
+  "compatibility": {
+    "referer_recovery": true,
+    "js_shim": true,
+    "app_data_recovery": true,
+    "javascript_text_rewriting": false
+  },
+  "sample_urls": [
+    "https://search.alexanderstreet.com/aamr"
+  ]
+}
