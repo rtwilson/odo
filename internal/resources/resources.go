@@ -15,6 +15,7 @@ type Resource struct {
 	Name                string               `json:"name,omitempty"`
 	Title               string               `json:"title,omitempty"`
 	Status              string               `json:"status"`
+	ShowInCatalog       *bool                `json:"show_in_catalog,omitempty"`
 	Description         string               `json:"description,omitempty"`
 	EntryURLs           []string             `json:"entry_urls,omitempty"`
 	HTTPMethods         []string             `json:"http_methods,omitempty"`
@@ -144,6 +145,10 @@ func ValidateDetailed(resource Resource) ValidationResult {
 func Normalize(resource Resource) (Resource, []string, []string) {
 	var errs []string
 	var warnings []string
+	if resource.ShowInCatalog == nil {
+		visible := true
+		resource.ShowInCatalog = &visible
+	}
 
 	resource.ID = strings.TrimSpace(resource.ID)
 	resource.Name = strings.TrimSpace(resource.Name)
