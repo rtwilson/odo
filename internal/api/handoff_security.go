@@ -81,7 +81,8 @@ func (h *handoffSecurity) target(ctx context.Context, binding handoffBinding, ra
 	if result.InternalError != nil {
 		return "", errors.New("handoff resource lookup failed")
 	}
-	if target == nil || target.Scheme != "https" || target.Hostname() != binding.hostname || !result.Allowed || !resources.MethodAllowed(result, method) || result.ResourceID == "" || (resourceID != "" && result.ResourceID != resourceID) {
+	scheme, schemeErr := h.upstreamScheme(binding.hostname)
+	if schemeErr != nil || target == nil || target.Scheme != scheme || target.Hostname() != binding.hostname || !result.Allowed || !resources.MethodAllowed(result, method) || result.ResourceID == "" || (resourceID != "" && result.ResourceID != resourceID) {
 		return "", errHandoffDenied
 	}
 	return result.ResourceID, nil

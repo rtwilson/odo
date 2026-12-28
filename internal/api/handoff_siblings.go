@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -80,7 +79,11 @@ func (h *handoffSecurity) resourceHosts(resourceID, self string) ([]siblingHost,
 // rewriteHosts maps this host and its resource's other registered hosts to
 // their proxy authorities. Any lookup failure keeps same-host behavior.
 func (h *handoffSecurity) rewriteHosts(target *url.URL, hostname, authority string) map[string]string {
-	hosts := map[string]string{strings.ToLower(hostname): authority}
+	scheme := "https"
+	if target != nil {
+		scheme = target.Scheme
+	}
+	hosts := map[string]string{upstreamRewriteKey(scheme, hostname): authority}
 	items, err := h.resourceItems()
 	if err != nil || target == nil {
 		return hosts
@@ -94,7 +97,10 @@ func (h *handoffSecurity) rewriteHosts(target *url.URL, hostname, authority stri
 		return hosts
 	}
 	for _, sibling := range siblings {
-		hosts[strings.ToLower(sibling.mapping.Hostname)] = sibling.authority
+		scheme, err := h.upstreamScheme(sibling.mapping.Hostname)
+		if err == nil {
+			hosts[upstreamRewriteKey(scheme, sibling.mapping.Hostname)] = sibling.authority
+		}
 	}
 	return hosts
 }
@@ -135,8 +141,12 @@ func (h *handoffSecurity) reachableSiblings(ctx context.Context, parent handoffB
 			defer wg.Done()
 			binding := parent
 			binding.hostname, binding.label, binding.proxyAuthority = host.mapping.Hostname, host.mapping.Label, host.authority
-			probe := (&url.URL{Scheme: "https", Host: host.mapping.Hostname, Path: "/"}).String()
-			_, err := h.target(ctx, binding, probe, http.MethodGet, resourceID)
+			scheme, err := h.upstreamScheme(host.mapping.Hostname)
+			if err != nil {
+				return
+			}
+			probe := (&url.URL{Scheme: scheme, Host: host.mapping.Hostname, Path: "/"}).String()
+			_, err = h.target(ctx, binding, probe, http.MethodGet, resourceID)
 			ok[i] = err == nil
 		}()
 	}
@@ -173,7 +183,12 @@ func (h *handoffSecurity) redeemSiblingBrowser(w http.ResponseWriter, r *http.Re
 		h.confirmationError(w, r, err)
 		return
 	}
-	probe := (&url.URL{Scheme: "https", Host: mapping.Hostname, Path: "/"}).String()
+	scheme, schemeErr := h.upstreamScheme(mapping.Hostname)
+	if schemeErr != nil {
+		h.confirmationError(w, r, schemeErr)
+		return
+	}
+	probe := (&url.URL{Scheme: scheme, Host: mapping.Hostname, Path: "/"}).String()
 	if _, err := h.target(r.Context(), sibling.binding, probe, http.MethodGet, sibling.resourceID); err != nil {
 		// This host alone is unavailable (it stopped resolving, or policy changed
 		// since the chain was issued). The parent is valid, so drop the hop

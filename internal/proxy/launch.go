@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+
+	"example.org/odo/internal/resources"
 )
 
 // MaxLaunchQueryBytes bounds the complete RawQuery, including the url= envelope.
@@ -19,7 +21,7 @@ func ParseLaunchQuery(rawQuery string) (*url.URL, error) {
 		return nil, errInvalidLaunchQuery
 	}
 	raw := strings.TrimPrefix(rawQuery, "url=")
-	if !strings.HasPrefix(raw, "https://") {
+	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
 		if strings.HasSuffix(rawQuery, "&") || strings.Contains(rawQuery, "&&") {
 			return nil, errInvalidLaunchQuery
 		}
@@ -41,8 +43,8 @@ func ParseLaunchQuery(rawQuery string) (*url.URL, error) {
 		}
 	}
 	target, err := NormalizeAndValidateTargetURL(raw)
-	if err != nil || target.Scheme != "https" {
-		// HTTPS is mandatory even when local HTTP is enabled for development.
+	if err != nil || !resources.UpstreamSchemeAllowed(target.Scheme) {
+		// The local-development exception alone does not authorize HTTP launches.
 		return nil, errInvalidLaunchQuery
 	}
 	// net/url validates path escapes during parsing but leaves RawQuery opaque.

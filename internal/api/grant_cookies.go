@@ -164,7 +164,11 @@ func (c *grantCookieCoordinator) validateTarget(ctx context.Context, target *url
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if target == nil || target.Scheme != "https" || c.handoff.server.ipLookup == nil {
+	if target == nil || !resources.UpstreamSchemeAllowed(target.Scheme) || c.handoff.server.ipLookup == nil {
+		return proxy.ErrCookieAuthorization
+	}
+	scheme, schemeErr := c.handoff.upstreamScheme(target.Hostname())
+	if schemeErr != nil || target.Scheme != scheme {
 		return proxy.ErrCookieAuthorization
 	}
 	validated, err := proxy.ValidateTargetURL(ctx, target.String(), c.handoff.server.ipLookup)
@@ -278,7 +282,8 @@ func (c *grantCookieCoordinator) authorizeParent(ctx context.Context, token, aut
 		}
 		return proxy.CookieAuthorization{}, db.Session{}, err
 	}
-	if target == nil || target.Scheme != "https" || target.Hostname() != grant.binding.hostname {
+	scheme, schemeErr := upstreamSchemeFromResources(grant.binding.hostname, snapshot.Resources)
+	if schemeErr != nil || target == nil || target.Scheme != scheme || target.Hostname() != grant.binding.hostname {
 		return proxy.CookieAuthorization{}, db.Session{}, proxy.ErrCookieAuthorization
 	}
 	result := resources.TestURL(target.String(), snapshot.Resources)

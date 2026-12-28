@@ -86,6 +86,10 @@ func (h *handoffSecurity) checkedVendorRedirect(r *http.Request, target *url.URL
 	}
 	// Resolve this exact destination independently of the capped sibling map.
 	// This does not enroll a host or grant a session on the destination.
+	scheme, schemeErr := h.upstreamScheme(validated.Hostname())
+	if schemeErr != nil || validated.Scheme != scheme {
+		return deny("unsupported_redirect", "upstream_scheme_mismatch")
+	}
 	mapping, err := h.upstreamMapping(validated.Hostname())
 	if err != nil {
 		return deny("unsupported_redirect", "proxy_hostname_unavailable")

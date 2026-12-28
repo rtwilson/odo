@@ -130,6 +130,9 @@ func RewriteHostsURL(raw string, hosts map[string]string) (string, bool) {
 		}
 	}
 	proxyAuthority, found := hosts[strings.ToLower(host)]
+	if !found && !strings.HasPrefix(lower, "https://") {
+		proxyAuthority, found = hosts["http://"+strings.ToLower(host)]
+	}
 	if !found {
 		return raw, false
 	}

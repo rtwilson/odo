@@ -348,7 +348,7 @@ func TestURL(raw string, activeResources []Resource) TestResult {
 	if err != nil || parsed.Hostname() == "" {
 		return TestResult{Allowed: false, Reason: "url is invalid"}
 	}
-	if parsed.Scheme != "https" && !allowDevelopmentLocalHTTPURL(parsed) {
+	if !UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed) {
 		return TestResult{Allowed: false, Reason: "only HTTPS URLs are allowed"}
 	}
 
@@ -408,7 +408,7 @@ func AnonymousURLRuleResult(raw string, method string, activeResources []Resourc
 	if err != nil || parsed.Hostname() == "" {
 		return TestResult{Allowed: false, Reason: "url is invalid"}
 	}
-	if parsed.Scheme != "https" && !allowDevelopmentLocalHTTPURL(parsed) {
+	if !UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed) {
 		return TestResult{Allowed: false, Reason: "only HTTPS URLs are allowed"}
 	}
 	method = strings.ToUpper(strings.TrimSpace(method))
@@ -735,7 +735,7 @@ func validateAnonymousURLRule(i int, rule AnonymousURLRule) []string {
 		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].wildcard is only allowed at the end of the path", i))
 	}
 	parsed, err := url.Parse(strings.TrimSuffix(rule.Pattern, "*"))
-	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "https" && !allowDevelopmentLocalHTTPURL(parsed)) {
+	if err != nil || parsed.Hostname() == "" || (!UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed)) {
 		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].pattern must be an HTTPS URL pattern", i))
 		return errs
 	}
@@ -816,13 +816,13 @@ func normalizeAnonymousRule(rule AnonymousURLRule) AnonymousURLRule {
 }
 
 func anonymousRuleMatches(target *url.URL, rule AnonymousURLRule) bool {
-	if target == nil || target.Scheme != "https" {
+	if target == nil || !UpstreamSchemeAllowed(target.Scheme) {
 		return false
 	}
 	pattern := strings.TrimSpace(rule.Pattern)
 	prefix := strings.TrimSuffix(pattern, "*")
 	parsed, err := url.Parse(prefix)
-	if err != nil || parsed.Scheme != "https" {
+	if err != nil || !UpstreamSchemeAllowed(parsed.Scheme) || parsed.Scheme != target.Scheme {
 		return false
 	}
 	if normalizeHost(parsed.Hostname()) != normalizeHost(target.Hostname()) {

@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"example.org/odo/internal/resources"
 )
 
 const (
@@ -89,11 +91,11 @@ func (routing URLRoutingContext) BuildProxyURL(target *url.URL) string {
 // Vendor code can combine its origin with an already-proxied path. Both
 // incoming requests and generated links need the same vendor target.
 func normalizeProxyTarget(target *url.URL) *url.URL {
-	if target.Scheme != "https" {
+	if !resources.UpstreamSchemeAllowed(target.Scheme) {
 		return target
 	}
 	clean := *target
-	prefix := PublicProxyPath + "/https/" + target.Host
+	prefix := PublicProxyPath + "/" + target.Scheme + "/" + target.Host
 	for clean.Path == prefix || strings.HasPrefix(clean.Path, prefix+"/") {
 		clean.Path = strings.TrimPrefix(clean.Path, prefix)
 		if clean.Path == "" {
@@ -112,7 +114,7 @@ func normalizeProxyTarget(target *url.URL) *url.URL {
 // path-mode proxy URL. Prefix templates cannot safely represent query mode,
 // where the complete target URL must be encoded as one query value.
 func BuildProxyURLPrefix(scheme, mode string) (string, error) {
-	if scheme != "http" && scheme != "https" {
+	if !resources.UpstreamSchemeAllowed(scheme) {
 		return "", errors.New("proxy URL prefix scheme must be http or https")
 	}
 	if NormalizeProxyURLMode(mode) == ProxyURLModeQuery {
@@ -161,7 +163,7 @@ func (URLRoutingContext) ParseProxyRequest(r *http.Request) (*url.URL, string, b
 	if len(parts) < 2 {
 		return nil, ProxyURLModePath, true, errors.New("proxy path is invalid")
 	}
-	if strings.ToLower(parts[0]) != "https" {
+	if !resources.UpstreamSchemeAllowed(strings.ToLower(parts[0])) {
 		return nil, ProxyURLModePath, true, errors.New("only HTTPS proxy paths are supported")
 	}
 	host := strings.TrimSpace(parts[1])
@@ -173,15 +175,15 @@ func (URLRoutingContext) ParseProxyRequest(r *http.Request) (*url.URL, string, b
 		targetPath += parts[2]
 	}
 	target := &url.URL{
-		Scheme:     "https",
+		Scheme:     strings.ToLower(parts[0]),
 		Host:       host,
 		Path:       targetPath,
 		RawQuery:   r.URL.RawQuery,
 		ForceQuery: r.URL.ForceQuery,
 	}
 	// Preserve escaped slashes and other path data when canonicalizing a link.
-	if escaped := r.URL.EscapedPath(); strings.HasPrefix(escaped, PublicProxyPath+"/https/"+host) {
-		target.RawPath = strings.TrimPrefix(escaped, PublicProxyPath+"/https/"+host)
+	if escaped := r.URL.EscapedPath(); strings.HasPrefix(escaped, PublicProxyPath+"/"+target.Scheme+"/"+host) {
+		target.RawPath = strings.TrimPrefix(escaped, PublicProxyPath+"/"+target.Scheme+"/"+host)
 	}
 	return normalizeProxyTarget(target), ProxyURLModePath, true, nil
 }
@@ -191,7 +193,7 @@ func buildPathProxyURL(target *url.URL) string {
 	if path == "" {
 		path = "/"
 	}
-	proxyURL := PublicProxyPath + "/https/" + target.Host + path
+	proxyURL := PublicProxyPath + "/" + target.Scheme + "/" + target.Host + path
 	if target.RawQuery != "" || target.ForceQuery {
 		proxyURL += "?" + target.RawQuery
 	}

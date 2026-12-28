@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"example.org/odo/internal/resources"
 )
 
 const (
@@ -70,11 +72,15 @@ func NormalizeAndValidateTargetURL(raw string) (*url.URL, error) {
 	if allowDevelopmentLocalHTTP(parsed) {
 		return parsed, nil
 	}
-	if parsed.Scheme != "https" {
+	if !resources.UpstreamSchemeAllowed(parsed.Scheme) {
 		return nil, safetyError(SafetyReasonInvalidScheme, "target URL must use HTTPS")
 	}
+	defaultPort := "443"
+	if parsed.Scheme == "http" {
+		defaultPort = "80"
+	}
 	port := parsed.Port()
-	if port != "" && port != "443" {
+	if port != "" && port != defaultPort {
 		return nil, errors.New("target URL must not use a non-default port")
 	}
 
@@ -101,10 +107,9 @@ func NormalizeAndValidateTargetURL(raw string) (*url.URL, error) {
 		return nil, errors.New("target hostname must not use .internal")
 	}
 
-	parsed.Scheme = "https"
 	parsed.Host = host
-	if port == "443" {
-		parsed.Host = host + ":443"
+	if port != "" {
+		parsed.Host = host + ":" + port
 	}
 	return parsed, nil
 }

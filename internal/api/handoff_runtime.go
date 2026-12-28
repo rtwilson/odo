@@ -197,7 +197,7 @@ func (h *handoffSecurity) migrateLegacyBookmark(w http.ResponseWriter, r *http.R
 	case "/odo", "/odo/", "/p":
 		target, err = proxy.ParseLaunchQuery(r.URL.RawQuery)
 	default:
-		if !strings.HasPrefix(r.URL.EscapedPath(), "/odo/https/") || len(r.URL.RequestURI()) > proxy.MaxLaunchQueryBytes {
+		if (!strings.HasPrefix(r.URL.EscapedPath(), "/odo/https/") && !(resources.HTTPUpstreamAllowed() && strings.HasPrefix(r.URL.EscapedPath(), "/odo/http/"))) || len(r.URL.RequestURI()) > proxy.MaxLaunchQueryBytes {
 			writeError(w, http.StatusBadRequest, "legacy target URL is invalid")
 			return
 		}
