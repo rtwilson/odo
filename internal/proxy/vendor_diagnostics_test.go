@@ -5,10 +5,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -71,3 +74,27 @@ func TestRewriteReadFailureDiagnostic(t *testing.T) {
 type failedVendorBody struct{}
 
 func (failedVendorBody) Read([]byte) (int, error) { return 0, errors.New("private-read-error") }
+
+func TestVendorConnectionFailureReasons(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		reason string
+	}{
+		{syscall.ECONNREFUSED, "upstream_connection_refused"},
+		{syscall.EHOSTUNREACH, "upstream_host_unreachable"},
+		{syscall.ENETUNREACH, "upstream_network_unreachable"},
+		{syscall.ECONNRESET, "upstream_connection_reset"},
+		{syscall.ETIMEDOUT, "upstream_timeout"},
+		{errors.New("private-transport-error"), "upstream_connection_failed"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			// Match the wrapping used by net/http and the operating-system dialer.
+			err := &url.Error{Op: "Get", URL: "https://vendor.example/private?token=secret",
+				Err: &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: tc.err}}}
+			kind, reason := UpstreamErrorFailure(err)
+			if kind != "upstream_transport_failure" || reason != tc.reason {
+				t.Fatalf("incorrect fixed diagnostic: %s %s", kind, reason)
+			}
+		})
+	}
+}

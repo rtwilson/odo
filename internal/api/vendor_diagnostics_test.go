@@ -90,3 +90,18 @@ func TestAdminFetchDiagnosticClassifications(t *testing.T) {
 		})
 	}
 }
+
+func TestVendorConnectionRefusedDiagnostic(t *testing.T) {
+	d := newDeliveryHarness(t)
+	// Stop the local fake upstream before dialing its validated destination.
+	d.vendor.server.Close()
+	rec := d.serve("GET", "/private?token=secret", d.grant, nil)
+	events := d.h.server.proxyDiag.Recent()
+	if rec.Code != 502 || len(events) != 1 || events[0].Type != "upstream_transport_failure" || events[0].Reason != "upstream_connection_refused" {
+		t.Fatalf("connection refusal misclassified: %d %#v", rec.Code, events)
+	}
+	payload, _ := json.Marshal(events)
+	if strings.Contains(string(payload), "token") || strings.Contains(string(payload), "private") || strings.Contains(rec.Body.String(), "upstream_connection_refused") {
+		t.Fatal("connection details escaped the administrator diagnostic boundary")
+	}
+}

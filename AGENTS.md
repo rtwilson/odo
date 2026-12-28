@@ -1,9 +1,5 @@
 # Odo — Coding Agent Instructions
 
-## Personal preference check-in
-- Current working preferences confirmed unchanged: 2026-12-15.
-- Next check-in due: 2027-01-15 (America/New_York).
-
 ## Project purpose
 Odo is an open-source, API-first library access middleware/proxy.
 Its priorities are privacy, freedom of inquiry, inspectability,
@@ -84,6 +80,11 @@ Report commands that could not be run.
 - When old related test containers or images accumulate, offer to remove them.
   Identify the proposed cleanup and wait for approval before deleting them;
   preserve unrelated containers, images, and persistent data.
+
+## Code review and management
+- Keep commits and related branches to a single PR. 
+- Commits should be 1500 lines or less of code for human readability and review
+- PR's should be readable and well-documented
 
 ## Final response
 Summarize:

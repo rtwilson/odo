@@ -130,7 +130,15 @@ Vendor response diagnostics distinguish `http_403`, `likely_cdn_waf_challenge`,
 [`cf-mitigated: challenge` signal](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/);
 HTTP 403 or a Cloudflare server header alone is insufficient. TLS classification
 uses typed certificate/protocol errors; other connection failures remain
-transport failures. Asset evidence includes an HTTP error or HTML returned for a
+transport failures. Transport reasons distinguish `upstream_connection_refused`,
+`upstream_host_unreachable`, `upstream_network_unreachable`,
+`upstream_connection_reset`, and `upstream_timeout` when the operating system
+provides that evidence. Other failures retain `upstream_connection_failed`.
+An unreachable host/network can reflect local routing or firewall policy as well
+as an upstream problem; it does not establish that the vendor is down. No raw
+socket errors, addresses, URLs or query strings are added to these reasons.
+Virtual-host delivery requires HTTPS; an HTTP-only service is not made compatible
+by redirect or diagnostic handling. Asset evidence includes an HTTP error or HTML returned for a
 script/style request. A failure to read a body before rewriting is classified as
 `rewrite_failure`; these observations do not establish the vendor's root cause.
 Browser destination hints affect diagnostics only, never authorization.

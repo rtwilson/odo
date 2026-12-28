@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"syscall"
 )
 
 // Return fixed classifications only. Upstream headers and error messages may
@@ -56,6 +57,16 @@ func UpstreamErrorFailure(err error) (string, string) {
 	}
 	if errors.Is(err, context.Canceled) {
 		return "upstream_transport_failure", "request_canceled"
+	}
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "upstream_transport_failure", "upstream_connection_refused"
+	case errors.Is(err, syscall.EHOSTUNREACH):
+		return "upstream_transport_failure", "upstream_host_unreachable"
+	case errors.Is(err, syscall.ENETUNREACH):
+		return "upstream_transport_failure", "upstream_network_unreachable"
+	case errors.Is(err, syscall.ECONNRESET):
+		return "upstream_transport_failure", "upstream_connection_reset"
 	}
 	return "upstream_transport_failure", "upstream_connection_failed"
 }
