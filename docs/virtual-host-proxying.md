@@ -219,3 +219,40 @@ Patrons launch resources again from **Resources**.
   may block the proxy's IP. Odo does not work around them; ask the vendor to
   allowlist your proxy.
 - **Instances:** single instance only (see above).
+
+
+## Explicit HTTP upstreams
+
+`APP_PROXY_ALLOW_HTTP` defaults to `false`. Set it to `true` and restart Odo to
+permit explicit HTTP upstream URLs on port 80 in path, query, dual, and
+virtual-host modes. HTTPS upstreams continue to use port 443. This setting does
+not permit IP literals, private-network destinations, arbitrary ports, or
+unconfigured domains. Resource rules, authentication, DNS checks, validated-IP
+dialing, and redirect checks still apply.
+
+For virtual-host mode, each proxy hostname needs one upstream protocol. Configure
+an `http://` entry URL for that exact host in its matching resource, for example:
+
+```json
+{
+  "id": "legacy-vendor",
+  "title": "Legacy vendor",
+  "status": "active",
+  "entry_urls": ["http://legacy.example.org/photos"],
+  "domains": [{"host": "legacy.example.org", "behavior": "proxy"}]
+}
+```
+
+Hosts with no explicit entry URL use HTTPS. Conflicting HTTP and HTTPS entry
+URLs for the same host are rejected during virtual-host routing. Supporting
+HTTP asset hosts also need their own HTTP entry URLs. Browser-to-Odo connections
+and session cookies remain HTTPS/Secure. Upstream Secure cookies are never sent
+over HTTP; HTTP upstream traffic itself is unencrypted, including any ordinary
+vendor cookies or submitted forms.
+
+Odo does not retry failed HTTPS connections over HTTP. A virtual-host redirect
+whose scheme disagrees with its destination's configured protocol is rejected
+with `upstream_scheme_mismatch`; HTTPS links are not rewritten onto HTTP-backed
+hosts. To return a host to HTTPS, change its entry URLs and then disable the
+system HTTP override if it is no longer needed. The existing development-only
+loopback setting is separate and does not grant production IP exceptions.

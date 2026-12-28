@@ -15,6 +15,7 @@ import (
 
 	"example.org/odo/internal/accesslog"
 	"example.org/odo/internal/proxy"
+	"example.org/odo/internal/resources"
 )
 
 // Experimental vendor content delivery on registered proxy hostnames. It is
@@ -123,7 +124,12 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	// The upstream authority comes only from the trusted registry mapping.
-	target, ok := vendorUpstreamURL(mapping.Hostname, r.URL)
+	scheme, err := h.upstreamScheme(mapping.Hostname)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "upstream protocol is unavailable")
+		return
+	}
+	target, ok := vendorUpstreamURL(scheme, mapping.Hostname, r.URL)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "request target is invalid")
 		return
@@ -160,7 +166,7 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 		}
 		// The browser's origin was verified as this proxy host; present the
 		// equivalent upstream origin so vendor CSRF checks keep working.
-		upstream.Header.Set("Origin", "https://"+mapping.Hostname)
+		upstream.Header.Set("Origin", target.Scheme+"://"+mapping.Hostname)
 	}
 	for _, name := range vendorRequestHeaders {
 		for _, value := range r.Header.Values(name) {
@@ -416,13 +422,13 @@ func vendorContentPathAllowed(u *url.URL) bool {
 
 // vendorUpstreamURL joins the registry hostname with the request's escaped path
 // and opaque query, then requires the canonical form to preserve both exactly.
-func vendorUpstreamURL(hostname string, requested *url.URL) (*url.URL, bool) {
-	raw := "https://" + hostname + requested.EscapedPath()
+func vendorUpstreamURL(scheme, hostname string, requested *url.URL) (*url.URL, bool) {
+	raw := scheme + "://" + hostname + requested.EscapedPath()
 	if requested.RawQuery != "" || requested.ForceQuery {
 		raw += "?" + requested.RawQuery
 	}
 	target, err := proxy.NormalizeAndValidateTargetURL(raw)
-	if err != nil || target.Scheme != "https" || target.Hostname() != hostname || target.Port() != "" ||
+	if err != nil || target.Scheme != scheme || target.Hostname() != hostname || target.Port() != "" ||
 		target.User != nil || target.Fragment != "" || target.EscapedPath() != requested.EscapedPath() || target.RawQuery != requested.RawQuery {
 		return nil, false
 	}
@@ -437,13 +443,13 @@ func isVendorRedirect(status int) bool {
 	return false
 }
 
-// vendorRedirectLocation represents only same-host HTTPS redirects, on this
+// vendorRedirectLocation represents same-host redirects in the upstream scheme, on this
 // proxy authority. Anything else fails closed. Fragments are dropped.
 func vendorRedirectLocation(base *url.URL, hostname, authority, raw string) (string, bool) {
-	return vendorRedirectLocationHosts(base, map[string]string{strings.ToLower(hostname): authority}, raw)
+	return vendorRedirectLocationHosts(base, map[string]string{upstreamRewriteKey(base.Scheme, hostname): authority}, raw)
 }
 
-// vendorRedirectLocationHosts represents HTTPS redirects to any host in hosts
+// vendorRedirectLocationHosts represents permitted redirects to hosts in hosts
 // (this host and its resource's registered hosts) on that host's proxy
 // authority. Anything else fails closed. Fragments are dropped.
 func vendorRedirectLocationHosts(base *url.URL, hosts map[string]string, raw string) (string, bool) {
@@ -451,11 +457,11 @@ func vendorRedirectLocationHosts(base *url.URL, hosts map[string]string, raw str
 		return "", false
 	}
 	next, err := base.Parse(raw)
-	if err != nil || next.Scheme != "https" || next.User != nil || next.Opaque != "" ||
-		(next.Port() != "" && next.Port() != "443") {
+	if err != nil || !resources.UpstreamSchemeAllowed(next.Scheme) || next.User != nil || next.Opaque != "" ||
+		(next.Port() != "" && !(next.Scheme == "https" && next.Port() == "443") && !(next.Scheme == "http" && next.Port() == "80")) {
 		return "", false
 	}
-	authority, found := hosts[strings.ToLower(next.Hostname())]
+	authority, found := hosts[upstreamRewriteKey(next.Scheme, next.Hostname())]
 	if !found {
 		return "", false
 	}

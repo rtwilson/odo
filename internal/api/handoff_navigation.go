@@ -139,9 +139,14 @@ func (h *handoffSecurity) finishNavigation(w http.ResponseWriter, r *http.Reques
 		handoffNavigationFailure(w, http.StatusForbidden)
 		return
 	}
-	probe := (&url.URL{Scheme: "https", Host: mapping.Hostname, Path: "/"}).String()
+	scheme, schemeErr := h.upstreamScheme(mapping.Hostname)
+	if schemeErr != nil {
+		h.confirmationError(w, r, schemeErr)
+		return
+	}
+	probe := (&url.URL{Scheme: scheme, Host: mapping.Hostname, Path: "/"}).String()
 	if destination.Host == authority && destination.Path != handoffVendorPath {
-		upstream, ok := vendorUpstreamURL(mapping.Hostname, destination)
+		upstream, ok := vendorUpstreamURL(scheme, mapping.Hostname, destination)
 		if !ok {
 			handoffNavigationFailure(w, http.StatusForbidden)
 			return

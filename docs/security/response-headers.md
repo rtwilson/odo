@@ -137,8 +137,9 @@ provides that evidence. Other failures retain `upstream_connection_failed`.
 An unreachable host/network can reflect local routing or firewall policy as well
 as an upstream problem; it does not establish that the vendor is down. No raw
 socket errors, addresses, URLs or query strings are added to these reasons.
-Virtual-host delivery requires HTTPS; an HTTP-only service is not made compatible
-by redirect or diagnostic handling. Asset evidence includes an HTTP error or HTML returned for a
+Virtual-host browser connections require HTTPS. HTTP upstreams require the
+explicit `APP_PROXY_ALLOW_HTTP=true` setting and an HTTP entry URL for that host;
+connection failures never trigger an automatic downgrade. Asset evidence includes an HTTP error or HTML returned for a
 script/style request. A failure to read a body before rewriting is classified as
 `rewrite_failure`; these observations do not establish the vendor's root cause.
 Browser destination hints affect diagnostics only, never authorization.
