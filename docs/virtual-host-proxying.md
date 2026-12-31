@@ -225,7 +225,9 @@ Patrons launch resources again from **Resources**.
 
 `APP_PROXY_ALLOW_HTTP` defaults to `false`. Set it to `true` and restart Odo to
 permit explicit HTTP upstream URLs on port 80 in path, query, dual, and
-virtual-host modes. HTTPS upstreams continue to use port 443. This setting does
+virtual-host modes. A resource can override that default with `"allow_http_upstream": true`
+(allow HTTP) or `false` (require HTTPS); omission inherits the system setting.
+HTTPS upstreams continue to use port 443. This setting does
 not permit IP literals, private-network destinations, arbitrary ports, or
 unconfigured domains. Resource rules, authentication, DNS checks, validated-IP
 dialing, and redirect checks still apply.
@@ -236,6 +238,7 @@ an `http://` entry URL for that exact host in its matching resource, for example
 ```json
 {
   "id": "legacy-vendor",
+  "allow_http_upstream": true,
   "title": "Legacy vendor",
   "status": "active",
   "entry_urls": ["http://legacy.example.org/photos"],

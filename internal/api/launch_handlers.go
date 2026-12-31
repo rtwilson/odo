@@ -57,7 +57,7 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	parsed, err := proxy.ParseLaunchQuery(r.URL.RawQuery)
+	parsed, err := proxy.ParseLaunchQueryWithHTTP(r.URL.RawQuery, true)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "launch target URL is invalid")
 		return

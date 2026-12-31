@@ -359,7 +359,7 @@ func (s *Server) classifiedRedirectTarget(ctx context.Context, rawURL string) (*
 }
 
 func (s *Server) classifiedResourceTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult, string) {
-	target, err := proxy.ValidateTargetURL(ctx, rawURL, s.ipLookup)
+	target, err := proxy.ValidateTargetURLWithHTTP(ctx, rawURL, s.ipLookup, true)
 	if err != nil {
 		reason := launchDeniedInvalid
 		if proxy.SafetyReason(err) != "" {
@@ -374,9 +374,16 @@ func (s *Server) classifiedResourceTarget(ctx context.Context, rawURL string) (*
 		return nil, resources.TestResult{Allowed: false, Reason: "resource lookup failed", InternalError: err}, ""
 	}
 	result := resources.TestURL(target.String(), items)
+	if result.Host == "" {
+		result.Host = target.Hostname()
+	}
 	if !result.Allowed {
 		if result.Blocked {
 			return nil, result, launchDeniedBlocked
+		}
+		if target.Scheme == "http" && result.ResourceID != "" && !result.AllowHTTPUpstream {
+			result.SafetyReason = proxy.SafetyReasonInvalidScheme
+			return nil, result, launchDeniedUnsafe
 		}
 		return nil, result, launchDeniedNoResource
 	}

@@ -12,9 +12,6 @@ import (
 // resource's explicit entry URLs for this host; otherwise retain HTTPS. Never
 // switch protocols in response to a failed connection or browser input.
 func (h *handoffSecurity) upstreamScheme(host string) (string, error) {
-	if !resources.HTTPUpstreamAllowed() {
-		return "https", nil
-	}
 	items, err := h.resourceItems()
 	if err != nil {
 		if h.cookies != nil {
@@ -26,9 +23,6 @@ func (h *handoffSecurity) upstreamScheme(host string) (string, error) {
 }
 
 func upstreamSchemeFromResources(host string, items []resources.Resource) (string, error) {
-	if !resources.HTTPUpstreamAllowed() {
-		return "https", nil
-	}
 	result := resources.TestURL("https://"+host+"/", items)
 	if !result.Allowed || result.Action != "proxy" {
 		return "https", nil
@@ -52,7 +46,7 @@ func upstreamSchemeFromResources(host string, items []resources.Resource) (strin
 	if scheme == "" {
 		scheme = "https"
 	}
-	if !resources.UpstreamSchemeAllowed(scheme) {
+	if scheme != "https" && !(scheme == "http" && result.AllowHTTPUpstream) {
 		return "", errHandoffDenied
 	}
 	return scheme, nil

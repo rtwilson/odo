@@ -195,9 +195,9 @@ func (h *handoffSecurity) migrateLegacyBookmark(w http.ResponseWriter, r *http.R
 	var err error
 	switch r.URL.EscapedPath() {
 	case "/odo", "/odo/", "/p":
-		target, err = proxy.ParseLaunchQuery(r.URL.RawQuery)
+		target, err = proxy.ParseLaunchQueryWithHTTP(r.URL.RawQuery, true)
 	default:
-		if (!strings.HasPrefix(r.URL.EscapedPath(), "/odo/https/") && !(resources.HTTPUpstreamAllowed() && strings.HasPrefix(r.URL.EscapedPath(), "/odo/http/"))) || len(r.URL.RequestURI()) > proxy.MaxLaunchQueryBytes {
+		if (!strings.HasPrefix(r.URL.EscapedPath(), "/odo/https/") && !(strings.HasPrefix(r.URL.EscapedPath(), "/odo/http/"))) || len(r.URL.RequestURI()) > proxy.MaxLaunchQueryBytes {
 			writeError(w, http.StatusBadRequest, "legacy target URL is invalid")
 			return
 		}
@@ -205,7 +205,7 @@ func (h *handoffSecurity) migrateLegacyBookmark(w http.ResponseWriter, r *http.R
 		if err == nil {
 			// Apply the same strict syntax and HTTPS requirements as /launch,
 			// preserving escaped paths and opaque vendor query bytes.
-			target, err = proxy.ParseLaunchQuery(url.Values{"url": {target.String()}}.Encode())
+			target, err = proxy.ParseLaunchQueryWithHTTP(url.Values{"url": {target.String()}}.Encode(), true)
 		}
 	}
 	if err != nil {

@@ -204,7 +204,7 @@ func (s *pendingHandoffs) create(binding handoffBinding, target, resourceID, cen
 		!validLaunchToken(centralNonce) || !now.Before(parentExpires) {
 		return "", errInvalidPendingHandoff
 	}
-	parsed, err := proxy.ParseLaunchQuery("url=" + target)
+	parsed, err := proxy.ParseLaunchQueryWithHTTP("url="+target, true)
 	if err != nil || parsed.Hostname() != binding.hostname || len(parsed.String())+len("url=") > proxy.MaxLaunchQueryBytes {
 		return "", errInvalidPendingHandoff
 	}

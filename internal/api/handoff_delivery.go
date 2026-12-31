@@ -15,7 +15,6 @@ import (
 
 	"example.org/odo/internal/accesslog"
 	"example.org/odo/internal/proxy"
-	"example.org/odo/internal/resources"
 )
 
 // Experimental vendor content delivery on registered proxy hostnames. It is
@@ -427,7 +426,7 @@ func vendorUpstreamURL(scheme, hostname string, requested *url.URL) (*url.URL, b
 	if requested.RawQuery != "" || requested.ForceQuery {
 		raw += "?" + requested.RawQuery
 	}
-	target, err := proxy.NormalizeAndValidateTargetURL(raw)
+	target, err := proxy.NormalizeAndValidateTargetURLWithHTTP(raw, scheme == "http")
 	if err != nil || target.Scheme != scheme || target.Hostname() != hostname || target.Port() != "" ||
 		target.User != nil || target.Fragment != "" || target.EscapedPath() != requested.EscapedPath() || target.RawQuery != requested.RawQuery {
 		return nil, false
@@ -457,7 +456,7 @@ func vendorRedirectLocationHosts(base *url.URL, hosts map[string]string, raw str
 		return "", false
 	}
 	next, err := base.Parse(raw)
-	if err != nil || !resources.UpstreamSchemeAllowed(next.Scheme) || next.User != nil || next.Opaque != "" ||
+	if err != nil || (next.Scheme != "https" && next.Scheme != "http") || next.User != nil || next.Opaque != "" ||
 		(next.Port() != "" && !(next.Scheme == "https" && next.Port() == "443") && !(next.Scheme == "http" && next.Port() == "80")) {
 		return "", false
 	}

@@ -203,7 +203,7 @@ func TestPendingHandoffRejectsInvalidOrUnboundedState(t *testing.T) {
 		{"missing hostname", func(b *handoffBinding, _ *string, _ *string, _ *time.Time) { b.hostname = "" }},
 		{"oversized hostname", func(b *handoffBinding, _ *string, _ *string, _ *time.Time) { b.hostname = strings.Repeat("x", 254) }},
 		{"wrong target host", func(_ *handoffBinding, u *string, _ *string, _ *time.Time) { *u = "https://other.example/" }},
-		{"bad target", func(_ *handoffBinding, u *string, _ *string, _ *time.Time) { *u = "http://vendor.example/" }},
+		{"bad target", func(_ *handoffBinding, u *string, _ *string, _ *time.Time) { *u = "ftp://vendor.example/" }},
 		{"oversized target", func(_ *handoffBinding, u *string, _ *string, _ *time.Time) {
 			*u = "https://vendor.example/" + strings.Repeat("x", proxy.MaxLaunchQueryBytes)
 		}},

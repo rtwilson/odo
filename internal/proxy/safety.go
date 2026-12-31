@@ -56,6 +56,12 @@ func IsTargetResolutionError(err error) bool {
 }
 
 func NormalizeAndValidateTargetURL(raw string) (*url.URL, error) {
+	return NormalizeAndValidateTargetURLWithHTTP(raw, resources.HTTPUpstreamAllowed())
+}
+
+// WithHTTP separates a caller's explicit transport permission from URL/IP safety.
+// Passing true does not grant resource, authentication or network permission.
+func NormalizeAndValidateTargetURLWithHTTP(raw string, allowHTTP bool) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return nil, errMalformedTargetURL
@@ -72,7 +78,7 @@ func NormalizeAndValidateTargetURL(raw string) (*url.URL, error) {
 	if allowDevelopmentLocalHTTP(parsed) {
 		return parsed, nil
 	}
-	if !resources.UpstreamSchemeAllowed(parsed.Scheme) {
+	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && allowHTTP) {
 		return nil, safetyError(SafetyReasonInvalidScheme, "target URL must use HTTPS")
 	}
 	defaultPort := "443"
@@ -129,7 +135,11 @@ func allowDevelopmentLocalHTTP(parsed *url.URL) bool {
 }
 
 func ValidateTargetURL(ctx context.Context, raw string, lookup IPLookupFunc) (*url.URL, error) {
-	parsed, err := NormalizeAndValidateTargetURL(raw)
+	return ValidateTargetURLWithHTTP(ctx, raw, lookup, resources.HTTPUpstreamAllowed())
+}
+
+func ValidateTargetURLWithHTTP(ctx context.Context, raw string, lookup IPLookupFunc, allowHTTP bool) (*url.URL, error) {
+	parsed, err := NormalizeAndValidateTargetURLWithHTTP(raw, allowHTTP)
 	if err != nil {
 		return nil, err
 	}

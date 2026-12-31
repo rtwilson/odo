@@ -91,7 +91,7 @@ func (routing URLRoutingContext) BuildProxyURL(target *url.URL) string {
 // Vendor code can combine its origin with an already-proxied path. Both
 // incoming requests and generated links need the same vendor target.
 func normalizeProxyTarget(target *url.URL) *url.URL {
-	if !resources.UpstreamSchemeAllowed(target.Scheme) {
+	if target.Scheme != "https" && target.Scheme != "http" {
 		return target
 	}
 	clean := *target
@@ -114,7 +114,11 @@ func normalizeProxyTarget(target *url.URL) *url.URL {
 // path-mode proxy URL. Prefix templates cannot safely represent query mode,
 // where the complete target URL must be encoded as one query value.
 func BuildProxyURLPrefix(scheme, mode string) (string, error) {
-	if !resources.UpstreamSchemeAllowed(scheme) {
+	return buildProxyURLPrefixWithHTTP(scheme, mode, resources.HTTPUpstreamAllowed())
+}
+
+func buildProxyURLPrefixWithHTTP(scheme, mode string, allowHTTP bool) (string, error) {
+	if scheme != "https" && !(scheme == "http" && allowHTTP) {
 		return "", errors.New("proxy URL prefix scheme must be http or https")
 	}
 	if NormalizeProxyURLMode(mode) == ProxyURLModeQuery {
@@ -163,7 +167,7 @@ func (URLRoutingContext) ParseProxyRequest(r *http.Request) (*url.URL, string, b
 	if len(parts) < 2 {
 		return nil, ProxyURLModePath, true, errors.New("proxy path is invalid")
 	}
-	if !resources.UpstreamSchemeAllowed(strings.ToLower(parts[0])) {
+	if strings.ToLower(parts[0]) != "https" && strings.ToLower(parts[0]) != "http" {
 		return nil, ProxyURLModePath, true, errors.New("only HTTPS proxy paths are supported")
 	}
 	host := strings.TrimSpace(parts[1])

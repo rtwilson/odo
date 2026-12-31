@@ -15,6 +15,7 @@ type Resource struct {
 	Name                string               `json:"name,omitempty"`
 	Title               string               `json:"title,omitempty"`
 	Status              string               `json:"status"`
+	AllowHTTPUpstream   *bool                `json:"allow_http_upstream,omitempty"`
 	ShowInCatalog       *bool                `json:"show_in_catalog,omitempty"`
 	Description         string               `json:"description,omitempty"`
 	EntryURLs           []string             `json:"entry_urls,omitempty"`
@@ -86,6 +87,7 @@ type TestResult struct {
 	Behavior                     string               `json:"domain_behavior,omitempty"`
 	Matched                      *DomainRule          `json:"matched_rule,omitempty"`
 	Reason                       string               `json:"reason"`
+	AllowHTTPUpstream            bool                 `json:"-"`
 	HTTPMethods                  []string             `json:"-"`
 	RequestHeaderRules           []RequestHeaderRule  `json:"-"`
 	ContentRewriteRules          []ContentRewriteRule `json:"-"`
@@ -265,7 +267,7 @@ func Normalize(resource Resource) (Resource, []string, []string) {
 		}
 		resource.AnonymousURLRules[i].Notes = strings.TrimSpace(resource.AnonymousURLRules[i].Notes)
 		resource.AnonymousURLRules[i].Methods, errs = normalizeAnonymousMethods(resource.AnonymousURLRules[i].Methods, errs)
-		errs = append(errs, validateAnonymousURLRule(i, resource.AnonymousURLRules[i])...)
+		errs = append(errs, validateAnonymousURLRule(i, resource.AnonymousURLRules[i], resource)...)
 	}
 	for i := range resource.ContentRewriteRules {
 		for j := range resource.ContentRewriteRules[i].ContentTypes {
@@ -348,7 +350,7 @@ func TestURL(raw string, activeResources []Resource) TestResult {
 	if err != nil || parsed.Hostname() == "" {
 		return TestResult{Allowed: false, Reason: "url is invalid"}
 	}
-	if !UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed) {
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
 		return TestResult{Allowed: false, Reason: "only HTTPS URLs are allowed"}
 	}
 
@@ -365,6 +367,7 @@ func TestURL(raw string, activeResources []Resource) TestResult {
 				matchedRule := rule
 				candidate := matchCandidate{
 					resourceID:          resource.ID,
+					allowHTTP:           resource.HTTPUpstreamAllowed() || resource.AllowHTTPUpstream == nil && allowDevelopmentLocalHTTPURL(parsed),
 					rule:                DomainRule{Host: host, Match: "exact", Role: "asset", Action: actionForAnonymousBehavior(rule.Behavior), Behavior: "proxy", Reason: rule.Notes},
 					methods:             rule.Methods,
 					headerRules:         resource.RequestHeaderRules,
@@ -383,6 +386,7 @@ func TestURL(raw string, activeResources []Resource) TestResult {
 				matched := rule
 				candidate := matchCandidate{
 					resourceID:          resource.ID,
+					allowHTTP:           resource.HTTPUpstreamAllowed() || resource.AllowHTTPUpstream == nil && allowDevelopmentLocalHTTPURL(parsed),
 					rule:                matched,
 					methods:             resource.HTTPMethods,
 					headerRules:         resource.RequestHeaderRules,
@@ -397,7 +401,12 @@ func TestURL(raw string, activeResources []Resource) TestResult {
 	}
 
 	if best != nil {
-		return best.result(host)
+		result := best.result(host)
+		if result.Allowed && parsed.Scheme == "http" && !best.allowHTTP {
+			result.Allowed = false
+			result.Reason = "HTTP upstream is disabled for this resource"
+		}
+		return result
 	}
 
 	return TestResult{Allowed: false, Reason: "no active resource domain rule matched"}
@@ -408,7 +417,7 @@ func AnonymousURLRuleResult(raw string, method string, activeResources []Resourc
 	if err != nil || parsed.Hostname() == "" {
 		return TestResult{Allowed: false, Reason: "url is invalid"}
 	}
-	if !UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed) {
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
 		return TestResult{Allowed: false, Reason: "only HTTPS URLs are allowed"}
 	}
 	method = strings.ToUpper(strings.TrimSpace(method))
@@ -438,18 +447,25 @@ func AnonymousURLRuleResult(raw string, method string, activeResources []Resourc
 			}
 			candidate := matchCandidate{
 				resourceID:    resource.ID,
+				allowHTTP:     resource.HTTPUpstreamAllowed() || resource.AllowHTTPUpstream == nil && allowDevelopmentLocalHTTPURL(parsed),
 				rule:          DomainRule{Host: host, Match: "exact", Role: "asset", Action: "proxy", Behavior: "proxy", Reason: rule.Notes},
 				methods:       rule.Methods,
 				anonymousRule: &rule,
 				jsRewrite:     boolPtrValue(resource.Compatibility.JavaScriptTextRewriting),
 			}
-			return candidate.result(host)
+			result := candidate.result(host)
+			if parsed.Scheme == "http" && !candidate.allowHTTP {
+				result.Allowed = false
+				result.Reason = "HTTP upstream is disabled for this resource"
+			}
+			return result
 		}
 	}
 	return TestResult{Allowed: false, Host: host, Reason: "no anonymous_url_rule matched"}
 }
 
 type matchCandidate struct {
+	allowHTTP           bool
 	resourceID          string
 	rule                DomainRule
 	methods             []string
@@ -494,6 +510,7 @@ func (c matchCandidate) result(host string) TestResult {
 	}
 	result := TestResult{
 		Allowed:                      !blocked,
+		AllowHTTPUpstream:            c.allowHTTP,
 		Blocked:                      blocked,
 		Host:                         host,
 		ResourceID:                   c.resourceID,
@@ -722,7 +739,7 @@ func normalizeAnonymousMethods(methods []string, errs []string) ([]string, []str
 	return out, errs
 }
 
-func validateAnonymousURLRule(i int, rule AnonymousURLRule) []string {
+func validateAnonymousURLRule(i int, rule AnonymousURLRule, resource Resource) []string {
 	var errs []string
 	if rule.Pattern == "" {
 		return []string{fmt.Sprintf("anonymous_url_rules[%d].pattern is required", i)}
@@ -735,8 +752,8 @@ func validateAnonymousURLRule(i int, rule AnonymousURLRule) []string {
 		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].wildcard is only allowed at the end of the path", i))
 	}
 	parsed, err := url.Parse(strings.TrimSuffix(rule.Pattern, "*"))
-	if err != nil || parsed.Hostname() == "" || (!UpstreamSchemeAllowed(parsed.Scheme) && !allowDevelopmentLocalHTTPURL(parsed)) {
-		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].pattern must be an HTTPS URL pattern", i))
+	if err != nil || parsed.Hostname() == "" || !(parsed.Scheme == "https" || parsed.Scheme == "http" && (resource.HTTPUpstreamAllowed() || resource.AllowHTTPUpstream == nil && allowDevelopmentLocalHTTPURL(parsed))) {
+		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].pattern must be HTTPS or explicitly permitted HTTP", i))
 		return errs
 	}
 	host := normalizeHost(parsed.Hostname())
@@ -816,13 +833,13 @@ func normalizeAnonymousRule(rule AnonymousURLRule) AnonymousURLRule {
 }
 
 func anonymousRuleMatches(target *url.URL, rule AnonymousURLRule) bool {
-	if target == nil || !UpstreamSchemeAllowed(target.Scheme) {
+	if target == nil || (target.Scheme != "https" && target.Scheme != "http") {
 		return false
 	}
 	pattern := strings.TrimSpace(rule.Pattern)
 	prefix := strings.TrimSuffix(pattern, "*")
 	parsed, err := url.Parse(prefix)
-	if err != nil || !UpstreamSchemeAllowed(parsed.Scheme) || parsed.Scheme != target.Scheme {
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Scheme != target.Scheme {
 		return false
 	}
 	if normalizeHost(parsed.Hostname()) != normalizeHost(target.Hostname()) {

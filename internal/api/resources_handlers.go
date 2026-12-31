@@ -128,7 +128,7 @@ func (s *Server) testURL(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) testRawURL(rawURL string) resources.TestResult {
-	if _, err := proxy.NormalizeAndValidateTargetURL(rawURL); err != nil {
+	if _, err := proxy.NormalizeAndValidateTargetURLWithHTTP(rawURL, true); err != nil {
 		return resources.TestResult{Allowed: false, Reason: err.Error()}
 	}
 	items, err := s.store.ListResources()
@@ -225,26 +225,7 @@ func (s *Server) proxyTestFailure(w http.ResponseWriter, r *http.Request, kind, 
 }
 
 func (s *Server) proxyTestTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult) {
-	target, err := proxy.ValidateTargetURL(ctx, rawURL, s.ipLookup)
-	if err != nil {
-		return nil, resources.TestResult{Allowed: false, Reason: err.Error()}
-	}
-	items, err := s.store.ListResources()
-	if err != nil {
-		return nil, resources.TestResult{Allowed: false, Host: target.Hostname(), Reason: "resource lookup failed", InternalError: err}
-	}
-	result := resources.TestURL(target.String(), items)
-	if result.Host == "" {
-		result.Host = target.Hostname()
-	}
-	if !result.Allowed {
-		return nil, result
-	}
-	if result.Action != "proxy" {
-		result.Allowed = false
-		result.Reason = "not_proxyable"
-		return nil, result
-	}
+	target, result, _ := s.classifiedProxyTarget(ctx, rawURL)
 	return target, result
 }
 

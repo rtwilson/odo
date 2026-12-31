@@ -1647,6 +1647,9 @@ components:
         title:
           type: string
           examples: [JSTOR]
+        allow_http_upstream:
+          type: boolean
+          description: Override APP_PROXY_ALLOW_HTTP for this resource. Omitted inherits the system setting; true allows explicit HTTP upstreams and false requires HTTPS. Does not relax IP restrictions or TLS verification.
         show_in_catalog:
           type: boolean
           default: true

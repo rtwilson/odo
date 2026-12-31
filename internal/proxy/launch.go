@@ -17,6 +17,12 @@ var errInvalidLaunchQuery = errors.New("launch target URL is invalid")
 // It checks URL syntax only: callers must still apply DNS safety, current
 // resource policy, method and session checks before redirecting or fetching.
 func ParseLaunchQuery(rawQuery string) (*url.URL, error) {
+	return ParseLaunchQueryWithHTTP(rawQuery, resources.HTTPUpstreamAllowed())
+}
+
+// HTTP syntax can be admitted before resource lookup; callers still authorize
+// the matched resource and validate DNS/IP safety before fetching or launching.
+func ParseLaunchQueryWithHTTP(rawQuery string, allowHTTP bool) (*url.URL, error) {
 	if len(rawQuery) > MaxLaunchQueryBytes || !strings.HasPrefix(rawQuery, "url=") {
 		return nil, errInvalidLaunchQuery
 	}
@@ -42,8 +48,8 @@ func ParseLaunchQuery(rawQuery string) (*url.URL, error) {
 			return nil, errInvalidLaunchQuery
 		}
 	}
-	target, err := NormalizeAndValidateTargetURL(raw)
-	if err != nil || !resources.UpstreamSchemeAllowed(target.Scheme) {
+	target, err := NormalizeAndValidateTargetURLWithHTTP(raw, allowHTTP)
+	if err != nil || (target.Scheme != "https" && !(target.Scheme == "http" && allowHTTP)) {
 		// The local-development exception alone does not authorize HTTP launches.
 		return nil, errInvalidLaunchQuery
 	}

@@ -164,14 +164,18 @@ func (c *grantCookieCoordinator) validateTarget(ctx context.Context, target *url
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if target == nil || !resources.UpstreamSchemeAllowed(target.Scheme) || c.handoff.server.ipLookup == nil {
+	if target == nil || (target.Scheme != "https" && target.Scheme != "http") || c.handoff.server.ipLookup == nil {
 		return proxy.ErrCookieAuthorization
 	}
 	scheme, schemeErr := c.handoff.upstreamScheme(target.Hostname())
-	if schemeErr != nil || target.Scheme != scheme {
+	if schemeErr != nil {
+		c.jars.InvalidatePolicies()
 		return proxy.ErrCookieAuthorization
 	}
-	validated, err := proxy.ValidateTargetURL(ctx, target.String(), c.handoff.server.ipLookup)
+	if target.Scheme != scheme {
+		return proxy.ErrCookieAuthorization
+	}
+	validated, err := proxy.ValidateTargetURLWithHTTP(ctx, target.String(), c.handoff.server.ipLookup, scheme == "http")
 	if err != nil {
 		// DNS failure or an unsafe address: never authorized, but reported as an
 		// upstream problem rather than a policy denial. No address is retained.

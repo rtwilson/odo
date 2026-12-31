@@ -35,6 +35,12 @@ The Resources page opens in **Resource Config Builder** mode, with the resource 
 
 Choose **Raw JSON** to edit the complete configuration. Switching modes preserves unsaved values, fields not exposed by the builder, and validation results. Editing values invalidates previous validation and publish approval. Invalid JSON remains visible for correction before switching to the builder.
 
+### Resource-specific HTTP upstreams
+
+In **Advanced** mode, **HTTP upstream access** offers **Use system setting**, **Allow HTTP**, and **Require HTTPS**. The JSON field `allow_http_upstream` is optional: omit it to inherit `APP_PROXY_ALLOW_HTTP` (default `false`), set it to `true` to allow HTTP for this resource, or `false` to require HTTPS even when the system allows HTTP. Imports, exports, raw JSON edits, and resource-source updates preserve the field; an omitted field in a replacement definition restores inheritance.
+
+HTTP sends upstream traffic unencrypted. This setting does not disable HTTPS certificate validation, authentication, resource rules, default-port restrictions, or DNS/IP protections. Redirect destinations must satisfy their own matching resource policy. In virtual-host mode, configure an HTTP entry URL for each HTTP upstream host; see [HTTP upstream routing](virtual-host-proxying.md#explicit-http-upstreams). Resource-source download permissions still use the system setting.
+
 ## Import or update JSON
 
 1. Upload `.json` files or select **Raw JSON** and paste a resource JSON object or a non-empty array into the editor. Uploads accept up to 20 files at a time, at most 1 MiB each. Each file can contain an object or an array; pasted input has the same 1 MiB limit. Arrays are edited in Raw JSON.

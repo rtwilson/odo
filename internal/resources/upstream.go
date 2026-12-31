@@ -11,6 +11,11 @@ func HTTPUpstreamAllowed() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("APP_PROXY_ALLOW_HTTP")), "true")
 }
 
-func UpstreamSchemeAllowed(scheme string) bool {
-	return scheme == "https" || scheme == "http" && HTTPUpstreamAllowed()
+// HTTPUpstreamAllowed resolves a resource's tri-state override without changing
+// the system default for other resources or resource-source downloads.
+func (r Resource) HTTPUpstreamAllowed() bool {
+	if r.AllowHTTPUpstream != nil {
+		return *r.AllowHTTPUpstream
+	}
+	return HTTPUpstreamAllowed()
 }

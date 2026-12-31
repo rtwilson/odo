@@ -138,7 +138,8 @@ An unreachable host/network can reflect local routing or firewall policy as well
 as an upstream problem; it does not establish that the vendor is down. No raw
 socket errors, addresses, URLs or query strings are added to these reasons.
 Virtual-host browser connections require HTTPS. HTTP upstreams require the
-explicit `APP_PROXY_ALLOW_HTTP=true` setting and an HTTP entry URL for that host;
+effective HTTP permission (`allow_http_upstream` on the resource, or inherited
+`APP_PROXY_ALLOW_HTTP=true`) and an HTTP entry URL for that host;
 connection failures never trigger an automatic downgrade. Asset evidence includes an HTTP error or HTML returned for a
 script/style request. A failure to read a body before rewriting is classified as
 `rewrite_failure`; these observations do not establish the vendor's root cause.

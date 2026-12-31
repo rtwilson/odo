@@ -199,7 +199,7 @@ This is a summary of useful environment settings, **not a replacement for the de
 | `APP_PROXY_URL_MODE` | `path` (default), `query`, `dual`, `virtual_host` |
 | `APP_HOST_GUARD` | Default `false`; required for virtual-host mode |
 | `APP_PROXY_BASE_DOMAIN` | Required for virtual-host mode |
-| `APP_PROXY_ALLOW_HTTP` | Default `false`; opt in to explicitly configured HTTP upstreams on port 80; destination/IP checks still apply |
+| `APP_PROXY_ALLOW_HTTP` | Default `false`; opt in to explicitly configured HTTP upstreams on port 80; destination/IP checks still apply; resource `allow_http_upstream` overrides this default |
 | `APP_PROXY_ALLOW_LOCAL_HTTP` | Default `false`; local loopback load-test support only, not production |
 | `APP_PROXY_MAX_BODY_BYTES` | Default `10485760` (10 MiB) for proxied POST bodies |
 | `APP_PROXY_INJECT_JS_SHIM` | Default `true` for the documented path-proxy request shim |

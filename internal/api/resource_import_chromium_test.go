@@ -125,6 +125,45 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 		run(`document.querySelector('#new-resource').click()`)
 		check(`document.querySelector('#builder-show-in-catalog').checked`, "new resource retained previous hidden setting")
 	})
+	t.Run("HTTP override builder and bulk import", func(t *testing.T) {
+		run(`document.querySelector('#new-resource').click()`)
+		check(`document.querySelector('#builder-http-upstream').value==='inherit'`, "new resource did not inherit HTTP policy")
+		payload := strings.TrimSuffix(resource("http-builder"), "}") + `,"allow_http_upstream":true}`
+		run(fmt.Sprintf(`setEditor(JSON.parse(%q));document.querySelector('#resource-mode-advanced').click();await previewResource()`, payload))
+		check(`document.querySelector('#builder-http-upstream').value==='true' && resourcePreview.entries[0].candidate.allow_http_upstream===true`, "loading or validation lost HTTP override")
+		before := writes.Load()
+		run(`document.querySelector('#confirm-resource-publish').checked=true;document.querySelector('#confirm-resource-publish').dispatchEvent(new Event('change'));const select=document.querySelector('#builder-http-upstream');select.value='false';select.dispatchEvent(new Event('change',{bubbles:true}))`)
+		check(`JSON.parse(editor.value).allow_http_upstream===false && resourcePreview===null && !document.querySelector('#confirm-resource-publish').checked && document.querySelector('#save-resource').disabled`, "HTTP edit did not invalidate approval")
+		if writes.Load() != before {
+			t.Fatal("HTTP selection submitted a resource")
+		}
+		run(`await previewResource()`)
+		save()
+		item, _, err := server.store.GetResource("http-builder")
+		if err != nil || item.AllowHTTPUpstream == nil || *item.AllowHTTPUpstream {
+			t.Fatal("save lost HTTPS-only override")
+		}
+		savedJSON, _ := json.Marshal(item)
+		run(fmt.Sprintf(`setEditor(JSON.parse(%q));const select=document.querySelector('#builder-http-upstream');select.value='inherit';select.dispatchEvent(new Event('change',{bubbles:true}));await previewResource()`, string(savedJSON)))
+		check(`!Object.hasOwn(JSON.parse(editor.value),'allow_http_upstream')`, "inherit did not remove explicit override")
+		save()
+		item, _, err = server.store.GetResource("http-builder")
+		if err != nil || item.AllowHTTPUpstream != nil {
+			t.Fatal("inherit was persisted as an explicit choice")
+		}
+		allowed := strings.TrimSuffix(resource("http-upload-yes"), "}") + `,"allow_http_upstream":true}`
+		denied := strings.TrimSuffix(resource("http-upload-no"), "}") + `,"allow_http_upstream":false}`
+		upload("[" + allowed + "," + denied + "," + resource("http-upload-inherit") + "]")
+		check(`resourcePreview.entries[0].candidate.allow_http_upstream===true && resourcePreview.entries[1].candidate.allow_http_upstream===false && !Object.hasOwn(resourcePreview.entries[2].candidate,'allow_http_upstream')`, "bulk validation lost HTTP choices")
+		save()
+		for _, id := range []string{"http-upload-yes", "http-upload-no", "http-upload-inherit"} {
+			item, found, err := server.store.GetResource(id)
+			if err != nil || !found || (item.AllowHTTPUpstream == nil) != (id == "http-upload-inherit") || item.AllowHTTPUpstream != nil && *item.AllowHTTPUpstream != (id == "http-upload-yes") {
+				t.Fatal("bulk save lost HTTP override")
+			}
+		}
+		run(`document.querySelector('#new-resource').click()`)
+	})
 	for _, method := range []string{"paste", "upload"} {
 		t.Run("catalog visibility bulk export "+method, func(t *testing.T) {
 			id := "catalog-" + method

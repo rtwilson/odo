@@ -140,6 +140,8 @@ func AdminHTML() string {
           </div>
           <label><input id="builder-show-in-catalog" type="checkbox" checked aria-describedby="builder-catalog-help"> Show in resource catalog</label>
           <p id="builder-catalog-help" class="muted">Show this resource in the patron resource catalog. Unchecking hides it from the catalog; direct URLs still work when authentication and resource rules allow access.</p>
+          <label class="field">HTTP upstream access<select id="builder-http-upstream" aria-describedby="builder-http-help"><option value="inherit">Use system setting</option><option value="true">Allow HTTP</option><option value="false">Require HTTPS</option></select></label>
+          <p id="builder-http-help" class="muted">Override the system HTTP setting for this resource. HTTP upstream traffic is unencrypted. Use an explicit HTTP entry URL; this does not allow private IP destinations or disable certificate checks.</p>
           <div class="toolbar">
             <label><input type="checkbox" class="builder-method" value="GET" checked> GET</label>
             <label><input type="checkbox" class="builder-method" value="HEAD" checked> HEAD</label>
@@ -1158,6 +1160,7 @@ func AdminHTML() string {
         id: document.querySelector('#builder-id').value.trim(),
         title: document.querySelector('#builder-title').value.trim(),
         show_in_catalog: document.querySelector('#builder-show-in-catalog').checked,
+        allow_http_upstream: document.querySelector('#builder-http-upstream').value === 'inherit' ? undefined : document.querySelector('#builder-http-upstream').value === 'true',
         status: 'active',
         tags: [],
         entry_urls: entryURL ? [entryURL] : [],
@@ -1207,6 +1210,7 @@ func AdminHTML() string {
           return updated;
         });
       }
+      if (fields.allow_http_upstream === undefined) delete result.allow_http_upstream;
       if (stableResourceJSON(fields.entry_urls) !== stableResourceJSON(builderBaseline.entry_urls)) {
         result.entry_urls = [fields.entry_urls[0] || '', ...(builderOriginal.entry_urls || builderOriginal.sample_urls || []).slice(1)];
       }
@@ -1231,6 +1235,7 @@ func AdminHTML() string {
           return;
         }
         try {
+          if (resource.allow_http_upstream != null && typeof resource.allow_http_upstream !== 'boolean') throw new Error('Invalid HTTP override');
           for (const key of ['domains', 'request_header_rules', 'anonymous_url_rules', 'content_rewrite_rules']) {
             if (resource[key] != null && (!Array.isArray(resource[key]) || resource[key].some(row => !row || typeof row !== 'object' || Array.isArray(row)))) throw new Error('Invalid rows');
           }
@@ -1250,6 +1255,7 @@ func AdminHTML() string {
       document.querySelector('#builder-id').value = resource.id || '';
       document.querySelector('#builder-title').value = resource.title || resource.name || '';
       document.querySelector('#builder-show-in-catalog').checked = resource.show_in_catalog !== false;
+      document.querySelector('#builder-http-upstream').value = typeof resource.allow_http_upstream === 'boolean' ? String(resource.allow_http_upstream) : 'inherit';
       document.querySelector('#builder-entry-url').value = (resource.entry_urls || resource.sample_urls || [''])[0] || '';
       const methods = new Set(resource.http_methods || ['GET', 'HEAD', 'POST']);
       for (const input of document.querySelectorAll('.builder-method')) input.checked = methods.has(input.value);

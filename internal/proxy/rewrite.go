@@ -127,7 +127,7 @@ func ApplyContentRewriteRules(ctx context.Context, body, contentType string, bas
 		if !rewriteRuleMatchesContentType(rule, contentType) || rule.Find == "" {
 			continue
 		}
-		replacement, err := expandRewriteTemplate(rule.Replace, base)
+		replacement, err := expandRewriteTemplateWithHTTP(rule.Replace, base, result.AllowHTTPUpstream)
 		if err != nil {
 			continue
 		}
@@ -175,6 +175,10 @@ func textLikeContentType(contentType string) bool {
 }
 
 func expandRewriteTemplate(template string, base *url.URL) (string, error) {
+	return expandRewriteTemplateWithHTTP(template, base, resources.HTTPUpstreamAllowed())
+}
+
+func expandRewriteTemplateWithHTTP(template string, base *url.URL, allowHTTP bool) (string, error) {
 	out := template
 	out = strings.ReplaceAll(out, "{proxy_host_suffix}", "")
 	out = strings.ReplaceAll(out, "{proxy_base_url}", BuildProxyURL(base))
@@ -210,7 +214,7 @@ func expandRewriteTemplate(template string, base *url.URL) (string, error) {
 		if len(parts) != 2 {
 			return match
 		}
-		prefix, err := BuildProxyURLPrefix(parts[1], ProxyURLMode())
+		prefix, err := buildProxyURLPrefixWithHTTP(parts[1], ProxyURLMode(), allowHTTP)
 		if err != nil {
 			prefixErr = fmt.Errorf("render %s: %w", match, err)
 			return match
