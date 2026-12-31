@@ -244,7 +244,7 @@ func grantParentAuthorization(parent db.Session, resourceID string, now time.Tim
 func (h *handoffSecurity) upstreamMapping(raw string) (db.ProxyHostname, error) {
 	// Canonicalize (case, trailing dot, IDN) exactly as enrollment does; the
 	// registry stores only canonical ASCII hostnames.
-	host, err := proxy.NormalizeRegistryHostname(raw)
+	host, err := proxy.NormalizeRegistryUpstream(raw)
 	if err != nil {
 		return db.ProxyHostname{}, errHostnameNotRegistered
 	}

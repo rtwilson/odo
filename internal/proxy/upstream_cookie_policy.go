@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -67,6 +68,9 @@ func (m *UpstreamCookieJars) deploymentDomain(domain string) bool {
 func (m *UpstreamCookieJars) validTarget(target *url.URL) bool {
 	if target == nil || (target.Scheme != "https" && target.Scheme != "http") || len(target.Host) > 259 || target.User != nil || target.Opaque != "" || target.Fragment != "" {
 		return false
+	}
+	if ip := net.ParseIP(target.Hostname()); ip != nil {
+		return resources.IsResourceIP(ip) && ip.String() == target.Hostname()
 	}
 	host, ok := cookieDNSName(target.Hostname())
 	return ok && host == target.Hostname() && !m.deploymentDomain(host)

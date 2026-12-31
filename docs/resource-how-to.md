@@ -41,6 +41,26 @@ In **Advanced** mode, **HTTP upstream access** offers **Use system setting**, **
 
 HTTP sends upstream traffic unencrypted. This setting does not disable HTTPS certificate validation, authentication, resource rules, default-port restrictions, or DNS/IP protections. Redirect destinations must satisfy their own matching resource policy. In virtual-host mode, configure an HTTP entry URL for each HTTP upstream host; see [HTTP upstream routing](virtual-host-proxying.md#explicit-http-upstreams). Resource-source download permissions still use the system setting.
 
+### Resources addressed by IP
+
+Use an exact IPv4 or IPv6 address in a domain rule, without a scheme, port, path, brackets, or IPv6 zone. The rule is an explicit permission to contact that address, including RFC1918 private IPv4 and IPv6 unique-local addresses. For example:
+
+```json
+{
+  "id": "internal-photos",
+  "title": "Internal photos",
+  "allow_http_upstream": true,
+  "entry_urls": ["http://10.0.9.10/photos"],
+  "domains": [{"host": "10.0.9.10", "behavior": "proxy"}]
+}
+```
+
+The builder accepts addresses in its existing Host field. Leave **include subdomains** unchecked. IPv6 entry URLs need brackets, for example `http://[fd00::123]/photos`, while the rule host is `fd00::123`. Pasted/uploaded JSON, exports, and reviewed source updates use the same validation and serialization.
+
+Resource rules and authentication still apply. Each redirect destination needs its own permitted rule. DNS names resolving to private addresses remain blocked, even if another resource lists that IP. Loopback, link-local/metadata, multicast, unspecified, and existing reserved ranges remain blocked. Only HTTP port 80 and HTTPS port 443 are supported; HTTPS certificates must validate for the IP. CIDR ranges, IPv6 zones, and arbitrary ports are unsupported. HTTP still needs explicit permission and is unencrypted.
+
+Virtual-host enrollment supports IP resources; IPv6 uses a hashed proxy label. Upstream cookies remain isolated, with host-only cookies supported for IP origins and Domain cookies rejected. Source-definition downloads do not acquire these resource permissions.
+
 ## Import or update JSON
 
 1. Upload `.json` files or select **Raw JSON** and paste a resource JSON object or a non-empty array into the editor. Uploads accept up to 20 files at a time, at most 1 MiB each. Each file can contain an object or an array; pasted input has the same 1 MiB limit. Arrays are edited in Raw JSON.
@@ -345,7 +365,7 @@ Retest after each change so you know which rule fixed or changed behavior.
 
 ## Common problems
 
-- Validation says a domain is unsafe: Use a plain host like `www.example.com`. Do not include `https://`, paths, wildcards, ports, localhost names, or IP addresses.
+- Validation says a domain is unsafe: Use a plain host like `www.example.com`. Do not include `https://`, paths, wildcards, ports, or localhost names. Exact permitted IP addresses are supported as described above.
 - The home page works but search does not: The vendor may use a separate API host. Check Diagnostics and browser DevTools Network, then add the specific host if needed.
 - Images or scripts are missing: Add the specific asset host with role `asset` if diagnostics show it is blocked.
 - A page redirects away from Odo: Add the redirect host as `redirect_only` or proxy the exact host if it must stay inside Odo.

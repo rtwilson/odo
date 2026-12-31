@@ -15,6 +15,7 @@ import (
 
 	"example.org/odo/internal/accesslog"
 	"example.org/odo/internal/proxy"
+	"example.org/odo/internal/resources"
 )
 
 // Experimental vendor content delivery on registered proxy hostnames. It is
@@ -165,7 +166,7 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 		}
 		// The browser's origin was verified as this proxy host; present the
 		// equivalent upstream origin so vendor CSRF checks keep working.
-		upstream.Header.Set("Origin", target.Scheme+"://"+mapping.Hostname)
+		upstream.Header.Set("Origin", target.Scheme+"://"+resources.URLHost(mapping.Hostname))
 	}
 	for _, name := range vendorRequestHeaders {
 		for _, value := range r.Header.Values(name) {
@@ -195,6 +196,7 @@ func (h *handoffSecurity) serveVendorContent(w http.ResponseWriter, r *http.Requ
 		h.vendorDeliveryError(w, r, err, "authorize")
 		return
 	}
+	prepared = prepared.WithContext(proxy.WithAuthorizedLiteralTarget(prepared.Context(), target))
 	response, err := h.vendor.Do(prepared)
 	if err != nil {
 		h.vendorDeliveryError(w, r, err, "fetch")
@@ -422,11 +424,11 @@ func vendorContentPathAllowed(u *url.URL) bool {
 // vendorUpstreamURL joins the registry hostname with the request's escaped path
 // and opaque query, then requires the canonical form to preserve both exactly.
 func vendorUpstreamURL(scheme, hostname string, requested *url.URL) (*url.URL, bool) {
-	raw := scheme + "://" + hostname + requested.EscapedPath()
+	raw := scheme + "://" + resources.URLHost(hostname) + requested.EscapedPath()
 	if requested.RawQuery != "" || requested.ForceQuery {
 		raw += "?" + requested.RawQuery
 	}
-	target, err := proxy.NormalizeAndValidateTargetURLWithHTTP(raw, scheme == "http")
+	target, err := proxy.NormalizeResourceTargetURL(raw, scheme == "http")
 	if err != nil || target.Scheme != scheme || target.Hostname() != hostname || target.Port() != "" ||
 		target.User != nil || target.Fragment != "" || target.EscapedPath() != requested.EscapedPath() || target.RawQuery != requested.RawQuery {
 		return nil, false

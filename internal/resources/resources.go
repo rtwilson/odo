@@ -313,6 +313,9 @@ func validateDomainRule(i int, rule DomainRule) []string {
 	if strings.Contains(rule.Host, "/") {
 		errs = append(errs, fmt.Sprintf("domains[%d].host must not contain path slashes", i))
 	}
+	if net.ParseIP(rule.Host) == nil && strings.ContainsAny(rule.Host, ":[]%") {
+		errs = append(errs, fmt.Sprintf("domains[%d].host must be a hostname or unbracketed IP without a port or zone", i))
+	}
 	if strings.Contains(rule.Host, "*") {
 		errs = append(errs, fmt.Sprintf("domains[%d].host must not contain wildcards", i))
 	}
@@ -326,8 +329,13 @@ func validateDomainRule(i int, rule DomainRule) []string {
 		if rule.Host == "internal" || strings.HasSuffix(rule.Host, ".internal") {
 			errs = append(errs, fmt.Sprintf("domains[%d].host must not use .internal", i))
 		}
-		if net.ParseIP(rule.Host) != nil {
-			errs = append(errs, fmt.Sprintf("domains[%d].host must not be an IP address", i))
+		if ip := net.ParseIP(rule.Host); ip != nil {
+			if !IsResourceIP(ip) {
+				errs = append(errs, fmt.Sprintf("domains[%d].host is a prohibited IP address", i))
+			}
+			if rule.Match != "exact" || rule.IncludeSubdomains {
+				errs = append(errs, fmt.Sprintf("domains[%d] IP addresses require exact matching", i))
+			}
 		}
 	}
 	if rule.Match != "exact" && rule.Match != "subdomain" {
@@ -534,7 +542,11 @@ func (c matchCandidate) result(host string) TestResult {
 }
 
 func normalizeHost(host string) string {
-	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	return host
 }
 
 func allowDevelopmentLocalHTTPURL(parsed *url.URL) bool {
@@ -561,6 +573,9 @@ func matches(host string, rule DomainRule) bool {
 	case "exact":
 		return host == ruleHost
 	case "subdomain":
+		if net.ParseIP(host) != nil || net.ParseIP(ruleHost) != nil {
+			return false
+		}
 		return host == ruleHost || strings.HasSuffix(host, "."+ruleHost)
 	default:
 		return false
@@ -757,7 +772,7 @@ func validateAnonymousURLRule(i int, rule AnonymousURLRule, resource Resource) [
 		return errs
 	}
 	host := normalizeHost(parsed.Hostname())
-	if !allowDevelopmentLocalHTTPHost(host) && (host == "localhost" || host == "local" || strings.HasSuffix(host, ".local") || host == "internal" || strings.HasSuffix(host, ".internal") || net.ParseIP(host) != nil) {
+	if !allowDevelopmentLocalHTTPHost(host) && (host == "localhost" || host == "local" || strings.HasSuffix(host, ".local") || host == "internal" || strings.HasSuffix(host, ".internal") || (net.ParseIP(host) != nil && !IsResourceIP(net.ParseIP(host)))) {
 		errs = append(errs, fmt.Sprintf("anonymous_url_rules[%d].pattern host must not be private/internal or an IP address", i))
 	}
 	return errs

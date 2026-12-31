@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -62,6 +61,16 @@ func NormalizeAndValidateTargetURL(raw string) (*url.URL, error) {
 // WithHTTP separates a caller's explicit transport permission from URL/IP safety.
 // Passing true does not grant resource, authentication or network permission.
 func NormalizeAndValidateTargetURLWithHTTP(raw string, allowHTTP bool) (*url.URL, error) {
+	return normalizeTargetURL(raw, allowHTTP, false)
+}
+
+// NormalizeResourceTargetURL admits literal syntax; callers must still authorize
+// the exact resource rule before launching or contacting this destination.
+func NormalizeResourceTargetURL(raw string, allowHTTP bool) (*url.URL, error) {
+	return normalizeTargetURL(raw, allowHTTP, true)
+}
+
+func normalizeTargetURL(raw string, allowHTTP, allowLiteral bool) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return nil, errMalformedTargetURL
@@ -100,8 +109,14 @@ func NormalizeAndValidateTargetURLWithHTTP(raw string, allowHTTP bool) (*url.URL
 	if strings.Contains(host, "*") {
 		return nil, errors.New("target hostname must not contain wildcards")
 	}
-	if net.ParseIP(host) != nil {
-		return nil, safetyError(classifyUnsafeIP(net.ParseIP(host)), "target hostname must not be an IP address")
+	if ip := net.ParseIP(host); ip != nil {
+		if !allowLiteral || !resources.IsResourceIP(ip) {
+			return nil, safetyError(classifyUnsafeIP(ip), "target IP address is not permitted")
+		}
+		host = ip.String()
+	}
+	if strings.Contains(host, "%") {
+		return nil, errUnsafeTargetURL
 	}
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return nil, errors.New("target hostname must not be localhost")
@@ -113,9 +128,9 @@ func NormalizeAndValidateTargetURLWithHTTP(raw string, allowHTTP bool) (*url.URL
 		return nil, errors.New("target hostname must not use .internal")
 	}
 
-	parsed.Host = host
+	parsed.Host = resources.URLHost(host)
 	if port != "" {
-		parsed.Host = host + ":" + port
+		parsed.Host = net.JoinHostPort(host, port)
 	}
 	return parsed, nil
 }
@@ -139,11 +154,24 @@ func ValidateTargetURL(ctx context.Context, raw string, lookup IPLookupFunc) (*u
 }
 
 func ValidateTargetURLWithHTTP(ctx context.Context, raw string, lookup IPLookupFunc, allowHTTP bool) (*url.URL, error) {
-	parsed, err := NormalizeAndValidateTargetURLWithHTTP(raw, allowHTTP)
+	return validateTargetURL(ctx, raw, lookup, allowHTTP, false)
+}
+
+// ValidateResourceTargetURL retains DNS protections while admitting exact IP
+// syntax for subsequent resource authorization.
+func ValidateResourceTargetURL(ctx context.Context, raw string, lookup IPLookupFunc, allowHTTP bool) (*url.URL, error) {
+	return validateTargetURL(ctx, raw, lookup, allowHTTP, true)
+}
+
+func validateTargetURL(ctx context.Context, raw string, lookup IPLookupFunc, allowHTTP, allowLiteral bool) (*url.URL, error) {
+	parsed, err := normalizeTargetURL(raw, allowHTTP, allowLiteral)
 	if err != nil {
 		return nil, err
 	}
 	if allowDevelopmentLocalHTTP(parsed) {
+		return parsed, nil
+	}
+	if allowLiteral && net.ParseIP(parsed.Hostname()) != nil {
 		return parsed, nil
 	}
 	if lookup == nil {
@@ -181,7 +209,7 @@ func safeDialContext(lookup IPLookupFunc, dial DialContextFunc) DialContextFunc 
 			return nil, safetyError(SafetyReasonDNSProtection, "outbound address is invalid")
 		}
 		if ip := net.ParseIP(host); ip != nil {
-			if !isSafeResolvedIP(ip) {
+			if !isSafeResolvedIP(ip) && !(ctx.Value(authorizedLiteralKey{}) == ip.String() && resources.IsResourceIP(ip)) {
 				return nil, safetyError(classifyUnsafeIP(ip), "outbound address is unsafe")
 			}
 			return dial(ctx, network, net.JoinHostPort(ip.String(), port))
@@ -220,36 +248,17 @@ func classifyUnsafeIP(ip net.IP) string {
 	return SafetyReasonUnsafeIP
 }
 
-func isSafeResolvedIP(ip net.IP) bool {
-	if ip == nil {
-		return false
-	}
-	if !ip.IsGlobalUnicast() {
-		return false
-	}
-	if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
-		return false
-	}
-	addr, ok := netip.AddrFromSlice(ip)
-	if !ok {
-		return false
-	}
-	addr = addr.Unmap()
-	for _, prefix := range blockedAddressPrefixes {
-		if prefix.Contains(addr) {
-			return false
+func isSafeResolvedIP(ip net.IP) bool { return resources.IsPublicUpstreamIP(ip) }
+
+// The exact literal is attached only after live resource/session authorization.
+// It never permits DNS answers, other literals, or forbidden address classes.
+type authorizedLiteralKey struct{}
+
+func WithAuthorizedLiteralTarget(ctx context.Context, target *url.URL) context.Context {
+	if target != nil {
+		if ip := net.ParseIP(target.Hostname()); resources.IsResourceIP(ip) {
+			return context.WithValue(ctx, authorizedLiteralKey{}, ip.String())
 		}
 	}
-	return true
-}
-
-var blockedAddressPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("203.0.113.0/24"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("2001:db8::/32"),
+	return ctx
 }

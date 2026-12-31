@@ -187,7 +187,7 @@ func FetchHandlerWithOptions(options FetchOptions) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		upstreamReq, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), body)
+		upstreamReq, err := http.NewRequestWithContext(WithAuthorizedLiteralTarget(r.Context(), target), r.Method, target.String(), body)
 		if err != nil {
 			httperror.Write(w, r, options.Logger, http.StatusBadGateway, fmt.Errorf("create upstream request: %w", err))
 			return

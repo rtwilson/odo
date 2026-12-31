@@ -128,7 +128,7 @@ func (s *Server) testURL(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) testRawURL(rawURL string) resources.TestResult {
-	if _, err := proxy.NormalizeAndValidateTargetURLWithHTTP(rawURL, true); err != nil {
+	if _, err := proxy.NormalizeResourceTargetURL(rawURL, true); err != nil {
 		return resources.TestResult{Allowed: false, Reason: err.Error()}
 	}
 	items, err := s.store.ListResources()
@@ -171,7 +171,7 @@ func (s *Server) proxyTestFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	upstreamReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target.String(), nil)
+	upstreamReq, err := http.NewRequestWithContext(proxy.WithAuthorizedLiteralTarget(r.Context(), target), http.MethodGet, target.String(), nil)
 	if err != nil {
 		httperror.Write(w, r, s.logger, http.StatusBadGateway, fmt.Errorf("create upstream request: %w", err))
 		return

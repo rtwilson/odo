@@ -359,7 +359,7 @@ func (s *Server) classifiedRedirectTarget(ctx context.Context, rawURL string) (*
 }
 
 func (s *Server) classifiedResourceTarget(ctx context.Context, rawURL string) (*url.URL, resources.TestResult, string) {
-	target, err := proxy.ValidateTargetURLWithHTTP(ctx, rawURL, s.ipLookup, true)
+	target, err := proxy.ValidateResourceTargetURL(ctx, rawURL, s.ipLookup, true)
 	if err != nil {
 		reason := launchDeniedInvalid
 		if proxy.SafetyReason(err) != "" {

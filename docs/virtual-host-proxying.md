@@ -228,8 +228,10 @@ permit explicit HTTP upstream URLs on port 80 in path, query, dual, and
 virtual-host modes. A resource can override that default with `"allow_http_upstream": true`
 (allow HTTP) or `false` (require HTTPS); omission inherits the system setting.
 HTTPS upstreams continue to use port 443. This setting does
-not permit IP literals, private-network destinations, arbitrary ports, or
-unconfigured domains. Resource rules, authentication, DNS checks, validated-IP
+not itself permit private-network destinations, arbitrary ports, or
+unconfigured hosts. Exact IP resource rules separately permit public or private
+unicast addresses; DNS names resolving to private addresses remain blocked.
+See [IP resources](resource-how-to.md#resources-addressed-by-ip). Resource rules, authentication, DNS checks, validated-IP
 dialing, and redirect checks still apply.
 
 For virtual-host mode, each proxy hostname needs one upstream protocol. Configure

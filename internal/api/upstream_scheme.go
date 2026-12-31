@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"net"
 	"net/url"
 	"strings"
 
@@ -23,7 +24,7 @@ func (h *handoffSecurity) upstreamScheme(host string) (string, error) {
 }
 
 func upstreamSchemeFromResources(host string, items []resources.Resource) (string, error) {
-	result := resources.TestURL("https://"+host+"/", items)
+	result := resources.TestURL("https://"+resources.URLHost(host)+"/", items)
 	if !result.Allowed || result.Action != "proxy" {
 		return "https", nil
 	}
@@ -34,7 +35,14 @@ func upstreamSchemeFromResources(host string, items []resources.Resource) (strin
 		}
 		for _, raw := range item.EntryURLs {
 			entry, err := url.Parse(raw)
-			if err != nil || !strings.EqualFold(strings.TrimSuffix(entry.Hostname(), "."), host) {
+			if err != nil {
+				continue
+			}
+			entryHost := strings.TrimSuffix(entry.Hostname(), ".")
+			if ip := net.ParseIP(entryHost); ip != nil {
+				entryHost = ip.String()
+			}
+			if !strings.EqualFold(entryHost, host) {
 				continue
 			}
 			if scheme != "" && scheme != entry.Scheme {

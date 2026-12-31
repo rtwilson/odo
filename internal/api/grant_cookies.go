@@ -175,7 +175,7 @@ func (c *grantCookieCoordinator) validateTarget(ctx context.Context, target *url
 	if target.Scheme != scheme {
 		return proxy.ErrCookieAuthorization
 	}
-	validated, err := proxy.ValidateTargetURLWithHTTP(ctx, target.String(), c.handoff.server.ipLookup, scheme == "http")
+	validated, err := proxy.ValidateResourceTargetURL(ctx, target.String(), c.handoff.server.ipLookup, scheme == "http")
 	if err != nil {
 		// DNS failure or an unsafe address: never authorized, but reported as an
 		// upstream problem rather than a policy denial. No address is retained.

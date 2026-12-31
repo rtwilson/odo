@@ -155,6 +155,7 @@ func AdminHTML() string {
             <label><input id="builder-cookie-enabled" type="checkbox" checked> Cookie policy enabled</label>
             <input id="builder-cookie-domains" placeholder="allowed cookie domains, comma-separated" aria-label="Allowed cookie domains">
           </div>
+          <p class="muted">Hosts may be DNS names or exact IPv4/IPv6 addresses. An IP rule permits that address, including private networks; leave include subdomains unchecked. HTTP needs a separate opt-in. Loopback and link-local addresses remain blocked.</p>
           <div id="builder-domains" class="list"></div>
           <div class="toolbar"><button id="add-domain">Add Domain</button></div>
           <h3>Anonymous URL Rules</h3>

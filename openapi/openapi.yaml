@@ -1707,7 +1707,8 @@ components:
       properties:
         host:
           type: string
-          examples: [www.jstor.org]
+          description: DNS hostname or exact unbracketed IPv4/IPv6 address, without scheme, path, port, or zone. Public and private unicast IP resources are permitted; loopback, link-local, and reserved destinations are prohibited. IP rules must use exact matching.
+          examples: [www.jstor.org, 10.0.9.10, "fd00::123"]
         behavior:
           type: string
           enum: [proxy, cookie_domain, redirect_only, block, external_allow]

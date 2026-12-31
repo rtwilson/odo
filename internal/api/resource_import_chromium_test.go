@@ -125,6 +125,24 @@ func TestChromiumResourceArrayImport(t *testing.T) {
 		run(`document.querySelector('#new-resource').click()`)
 		check(`document.querySelector('#builder-show-in-catalog').checked`, "new resource retained previous hidden setting")
 	})
+
+	t.Run("IP resource builder and file import", func(t *testing.T) {
+		payload := `{"id":"ip-builder","title":"IP builder","allow_http_upstream":true,"entry_urls":["http://10.0.9.10/photos"],"domains":[{"host":"10.0.9.10"}]}`
+		run(fmt.Sprintf(`setEditor(JSON.parse(%q));document.querySelector('#resource-mode-advanced').click();await previewResource()`, payload))
+		check(`document.querySelector('.domain-host').value==='10.0.9.10' && resourcePreview.entries[0].candidate.domains[0].host==='10.0.9.10'`, "builder lost IP rule")
+		save()
+		item, found, err := server.store.GetResource("ip-builder")
+		if err != nil || !found || item.Domains[0].Host != "10.0.9.10" {
+			t.Fatal("builder IP save failed")
+		}
+		upload("[" + strings.ReplaceAll(strings.ReplaceAll(payload, "ip-builder", "ip-upload"), "10.0.9.10", "10.0.9.11") + "]")
+		save()
+		item, found, err = server.store.GetResource("ip-upload")
+		if err != nil || !found || item.Domains[0].Host != "10.0.9.11" {
+			t.Fatal("file IP save failed")
+		}
+		run(`document.querySelector('#new-resource').click()`)
+	})
 	t.Run("HTTP override builder and bulk import", func(t *testing.T) {
 		run(`document.querySelector('#new-resource').click()`)
 		check(`document.querySelector('#builder-http-upstream').value==='inherit'`, "new resource did not inherit HTTP policy")

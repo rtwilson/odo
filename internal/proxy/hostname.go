@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 
+	"example.org/odo/internal/resources"
 	"golang.org/x/net/idna"
 )
 
@@ -50,12 +51,24 @@ func NormalizeRegistryHostname(raw string) (string, error) {
 	return ascii, nil
 }
 
+// NormalizeRegistryUpstream accepts DNS names or canonical resource IP literals.
+// Central application and proxy base names continue to require DNS names.
+func NormalizeRegistryUpstream(raw string) (string, error) {
+	if ip := net.ParseIP(strings.TrimSpace(raw)); ip != nil {
+		if !resources.IsResourceIP(ip) {
+			return "", errors.New("registry IP address is prohibited")
+		}
+		return ip.String(), nil
+	}
+	return NormalizeRegistryHostname(raw)
+}
+
 // RegistryHostname returns the canonical upstream hostname and its single-label
 // proxy name. Central and proxy names are explicit inputs, never request headers.
 // This only establishes identity; callers must separately apply current resource
 // policy and connection-time IP validation before making upstream requests.
 func RegistryHostname(raw, centralHost, proxyBase string) (host, label string, err error) {
-	host, err = NormalizeRegistryHostname(raw)
+	host, err = NormalizeRegistryUpstream(raw)
 	if err != nil {
 		return "", "", err
 	}
@@ -75,7 +88,7 @@ func RegistryHostname(raw, centralHost, proxyBase string) (host, label string, e
 	// readable label that does not fit one DNS label, or whose proxy FQDN would
 	// exceed 253 characters under this suffix, uses the fixed-length fallback
 	// (deployment validation guarantees the fallback always fits).
-	if len(label) > 63 || strings.HasPrefix(label, "xn--") || len(label)+1+len(base) > 253 {
+	if strings.Contains(label, ":") || len(label) > 63 || strings.HasPrefix(label, "xn--") || len(label)+1+len(base) > 253 {
 		label = legacyRegistryLabel(host)
 	}
 	if label+"."+base == central {

@@ -67,7 +67,7 @@ func (h *handoffSecurity) resourceHosts(resourceID, self string) ([]siblingHost,
 		if err != nil {
 			continue
 		}
-		result := resources.TestURL((&url.URL{Scheme: "https", Host: record.Hostname, Path: "/"}).String(), items)
+		result := resources.TestURL((&url.URL{Scheme: "https", Host: resources.URLHost(record.Hostname), Path: "/"}).String(), items)
 		if !result.Allowed || result.Action != "proxy" || result.ResourceID != resourceID {
 			continue
 		}
@@ -145,7 +145,7 @@ func (h *handoffSecurity) reachableSiblings(ctx context.Context, parent handoffB
 			if err != nil {
 				return
 			}
-			probe := (&url.URL{Scheme: scheme, Host: host.mapping.Hostname, Path: "/"}).String()
+			probe := (&url.URL{Scheme: scheme, Host: resources.URLHost(host.mapping.Hostname), Path: "/"}).String()
 			_, err = h.target(ctx, binding, probe, http.MethodGet, resourceID)
 			ok[i] = err == nil
 		}()

@@ -200,7 +200,7 @@ func TestValidateResourcesRejectsUnsafeDomains(t *testing.T) {
 		"must not contain path slashes",
 		"must not contain wildcards",
 		"must not be localhost",
-		"must not be an IP address",
+		"is a prohibited IP address",
 	}
 	for _, want := range expected {
 		if !containsError(errors, want) {

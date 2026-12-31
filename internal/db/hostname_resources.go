@@ -77,7 +77,7 @@ func (s *Store) reconcileProxyHostnames(centralHost, proxyBase string, approvedH
 		if err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalidHostnameReconciliation, err)
 		}
-		result := resources.TestURL((&url.URL{Scheme: "https", Host: host, Path: "/"}).String(), items)
+		result := resources.TestURL((&url.URL{Scheme: "https", Host: resources.URLHost(host), Path: "/"}).String(), items)
 		if !result.Allowed || result.Action != "proxy" {
 			if explicit {
 				return fmt.Errorf("%w: approved hostname is not covered by active proxy domain policy", ErrInvalidHostnameReconciliation)
@@ -157,7 +157,7 @@ func (s *Store) ProxyHostnameResourceIDs(label string) ([]string, error) {
 	for i := range items {
 		items[i].AnonymousURLRules = nil
 	}
-	target := (&url.URL{Scheme: "https", Host: record.Hostname, Path: "/"}).String()
+	target := (&url.URL{Scheme: "https", Host: resources.URLHost(record.Hostname), Path: "/"}).String()
 	result := resources.TestURL(target, items)
 	if !result.Allowed || result.Action != "proxy" {
 		return nil, nil
